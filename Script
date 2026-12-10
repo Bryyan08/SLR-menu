@@ -19,8 +19,6 @@ local SelectedPlayer = "Everyone"
 local Highlights = {}
 local Connections = {}
 local running = true
-local PlayerDropdown
-
 local function removeHighlight(player)
     local highlight = Highlights[player]
     if highlight then
@@ -76,28 +74,6 @@ local function updateAll()
     end
 end
 
-local function getPlayerList()
-    local list = {"Everyone"}
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer then
-            table.insert(list, player.Name)
-        end
-    end
-    return list
-end
-
-local function refreshPlayerDropdown()
-    if not PlayerDropdown then return end
-    local list = getPlayerList()
-    PlayerDropdown:Refresh(list)
-    if table.find(list, SelectedPlayer) then
-        PlayerDropdown:Set(SelectedPlayer)
-    else
-        SelectedPlayer = "Everyone"
-        PlayerDropdown:Set("Everyone")
-    end
-end
-
 local function connectPlayer(player)
     table.insert(Connections, player.CharacterAdded:Connect(function()
         task.wait(0.5)
@@ -121,7 +97,6 @@ end
 table.insert(Connections, Players.PlayerAdded:Connect(function(player)
     connectPlayer(player)
     task.wait(0.2)
-    refreshPlayerDropdown()
 end))
 
 table.insert(Connections, Players.PlayerRemoving:Connect(function(player)
@@ -130,7 +105,6 @@ table.insert(Connections, Players.PlayerRemoving:Connect(function(player)
         SelectedPlayer = "Everyone"
     end
     task.wait(0.1)
-    refreshPlayerDropdown()
     updateAll()
 end))
 
@@ -328,13 +302,10 @@ table.insert(Connections, UIS.InputEnded:Connect(function(input)
 end))
 
 local VisualTab = Window:Tab("Visuals")
-local PlayerTab = Window:Tab("Players")
 local MiscTab = Window:Tab("Misc")
 
 local MainSection = VisualTab:Section({name = "ESP Controls", column = 1})
 local AppearanceSection = VisualTab:Section({name = "ESP Appearance", column = 2})
-local PlayerSection = PlayerTab:Section({name = "Player Selection", column = 1})
-local UtilitySection = PlayerTab:Section({name = "Utilities", column = 2})
 local MiscSection = MiscTab:Section({name = "Miscellaneous", column = 1})
 
 local ESPCheck = MainSection:Toggle({
@@ -429,87 +400,6 @@ AppearanceSection:Slider({
     callback = function(value)
         OutlineTransparency = value / 100
         updateAll()
-    end
-})
-
-PlayerDropdown = PlayerSection:Dropdown({
-    name = "Select Player",
-    content = getPlayerList(),
-    callback = function(value)
-        if value then
-            SelectedPlayer = value
-            updateAll()
-        end
-    end
-})
-PlayerDropdown:Set("Everyone")
-
-PlayerSection:Button({
-    name = "Refresh Player List",
-    callback = function()
-        refreshPlayerDropdown()
-    end
-})
-
-PlayerSection:Button({
-    name = "Highlight Everyone",
-    callback = function()
-        SelectedPlayer = "Everyone"
-        PlayerDropdown:Set("Everyone")
-        updateAll()
-    end
-})
-
-PlayerSection:Button({
-    name = "Clear Selected Highlight",
-    callback = function()
-        if SelectedPlayer ~= "Everyone" then
-            local player = Players:FindFirstChild(SelectedPlayer)
-            if player then removeHighlight(player) end
-        end
-    end
-})
-
-local statusLabel = UtilitySection:Label("Status: Ready")
-
-UtilitySection:Button({
-    name = "Refresh All Highlights",
-    callback = function()
-        updateAll()
-        statusLabel:Set("Status: Refreshed")
-    end
-})
-
-UtilitySection:Button({
-    name = "Remove All Highlights",
-    callback = function()
-        clearHighlights()
-        statusLabel:Set("Status: Highlights removed")
-    end
-})
-
-UtilitySection:Button({
-    name = "Reset ESP Settings",
-    callback = function()
-        ESPEnabled = false
-        TeamCheck = false
-        FillEnabled = true
-        OutlineEnabled = true
-        FillTransparency = 0.5
-        OutlineTransparency = 0
-        FillColor = colors.Red
-        OutlineColor = colors.White
-        SelectedPlayer = "Everyone"
-
-        ESPCheck:Toggle(false)
-        TeamCheckBox:Toggle(false)
-        FillCheck:Toggle(true)
-        OutlineCheck:Toggle(true)
-        FillColorDropdown:Set("Red")
-        OutlineColorDropdown:Set("White")
-        PlayerDropdown:Set("Everyone")
-        clearHighlights()
-        statusLabel:Set("Status: Settings reset")
     end
 })
 

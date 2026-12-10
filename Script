@@ -342,7 +342,7 @@ local success, Library = pcall(function()
       end
   end)
 
-]]]]
+]]
     source = source:sub(1, first - 1) .. replacement .. source:sub(last)
     checkPatchStage("touch drag handler")
 

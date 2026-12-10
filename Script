@@ -221,6 +221,57 @@ local success, Library = pcall(function()
 ]]
     source = source:sub(1, consoleLogicStart - 1) .. noConsoleLogic .. source:sub(protectStart)
 
+    -- Replace the library's mouse-only resize callback with a dedicated touch/mouse handle.
+    local resizeStart = source:find("  ResizeButton.MouseButton1Down:Connect(function()", 1, true)
+    local resizeEnd = source:find("  TabContainer.ChildAdded:Connect(function()", resizeStart or 1, true)
+    assert(resizeStart and resizeEnd, "PPHud resize source changed; resize patch could not be applied")
+
+    local resizeHandler = [[
+  local resizing = false
+  local resizeInput, resizeStartPosition, initialSize
+
+  ResizeButton.InputBegan:Connect(function(input)
+      if input.UserInputType == Enum.UserInputType.MouseButton1
+      or input.UserInputType == Enum.UserInputType.Touch then
+          resizing = true
+          resizeInput = input
+          resizeStartPosition = input.Position
+          initialSize = Window.Main.AbsoluteSize
+          Utilities:Tween(Window.Main.Bottom.ResizeIcon, .125, {ImageColor3 = Colors.Accent})
+      end
+  end)
+
+  UserInputService.InputChanged:Connect(function(input)
+      if not resizing then return end
+      local mouseMove = input.UserInputType == Enum.UserInputType.MouseMovement
+      local touchMove = input.UserInputType == Enum.UserInputType.Touch
+          and input == resizeInput
+      if mouseMove or touchMove then
+          local delta = input.Position - resizeStartPosition
+          local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+              or Vector2.new(800, 600)
+          local position = Window.Main.AbsolutePosition
+          local width = math.clamp(initialSize.X + delta.X, 300, math.max(300, math.min(1300, viewport.X - position.X)))
+          local height = math.clamp(initialSize.Y + delta.Y, 165, math.max(165, math.min(730, viewport.Y - position.Y)))
+          Window.Main.Size = UDim2.fromOffset(width, height)
+          SizeX.Value = width
+          SizeY.Value = height
+          ResizeTabs()
+      end
+  end)
+
+  UserInputService.InputEnded:Connect(function(input)
+      if resizing and (input == resizeInput
+      or input.UserInputType == Enum.UserInputType.MouseButton1) then
+          resizing = false
+          resizeInput = nil
+          Utilities:Tween(Window.Main.Bottom.ResizeIcon, .125, {ImageColor3 = Color3.fromRGB(255, 255, 255)})
+      end
+  end)
+
+]]
+    source = source:sub(1, resizeStart - 1) .. resizeHandler .. source:sub(resizeEnd)
+
     -- Replace mouse-only dragging with bounded mouse and touch dragging.
     local startText = "  local dragging = false\n  local dragInput, mousePos, framePos"
     local endText = "  function WindowTable:Exit()"

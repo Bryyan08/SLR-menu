@@ -287,63 +287,33 @@ local success, Library = pcall(function()
     source = source:sub(1, resizeStart - 1) .. resizeHandler .. source:sub(resizeEnd)
     checkPatchStage("touch resize handler")
 
-    -- Replace mouse-only dragging with bounded mouse and touch dragging.
-    local startText = "  local dragging = false\n  local dragInput, mousePos, framePos"
+    -- Patch the library's original drag handler in place. This avoids replacing
+    -- a large source region and keeps the resize handler independent.
+    local startText = "  local dragging = false\\n  local dragInput, mousePos, framePos"
     local endText = "  function WindowTable:Exit()"
+    local dragStart = source:find(startText, 1, true)
+    local dragEnd = source:find(endText, dragStart or 1, true)
+    assert(dragStart and dragEnd, "PPHud drag source changed")
 
-    local first = source:find(startText, 1, true)
-    local last = source:find(endText, first or 1, true)
-    assert(first and last, "PPHud drag source changed; touch patch could not be applied")
-
-    local replacement = [[
-  -- Drag from unused title-bar space only. Tab buttons remain clickable.
-  local dragging = false
-  local dragInput, startPosition, framePosition
-
-  local function beginDrag(input)
-      if input.UserInputType == Enum.UserInputType.MouseButton1
-      or input.UserInputType == Enum.UserInputType.Touch then
-          dragging = true
-          dragInput = input
-          startPosition = input.Position
-          framePosition = Window.Main.AbsolutePosition
-      end
-  end
-
-  -- The tab container covers the title bar, so listen on both layers.
-  Window.Main.Topbar.Active = true
-  TabContainer.Active = true
-  Window.Main.Topbar.InputBegan:Connect(beginDrag)
-  TabContainer.InputBegan:Connect(beginDrag)
-
-  UserInputService.InputChanged:Connect(function(input)
-      if not dragging then return end
-      local mouseMove = input.UserInputType == Enum.UserInputType.MouseMovement
-      local touchMove = input.UserInputType == Enum.UserInputType.Touch
-          and input == dragInput
-      if mouseMove or touchMove then
-          local delta = input.Position - startPosition
-          local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-              or Vector2.new(800, 600)
-          local maxX = math.max(0, viewport.X - Window.Main.AbsoluteSize.X)
-          local maxY = math.max(0, viewport.Y - Window.Main.AbsoluteSize.Y)
-          Window.Main.Position = UDim2.fromOffset(
-              math.clamp(framePosition.X + delta.X, 0, maxX),
-              math.clamp(framePosition.Y + delta.Y, 0, maxY)
-          )
-      end
-  end)
-
-  UserInputService.InputEnded:Connect(function(input)
-      if dragging and (input == dragInput
-      or input.UserInputType == Enum.UserInputType.MouseButton1) then
-          dragging = false
-          dragInput = nil
-      end
-  end)
-
-]]
-    source = source:sub(1, first - 1) .. replacement .. source:sub(last)
+    local dragSource = source:sub(dragStart, dragEnd - 1)
+    local before = dragSource
+    dragSource = dragSource:gsub(
+        "Window.Main.InputBegan:Connect",
+        "Window.Main.Topbar.InputBegan:Connect",
+        1
+    )
+    dragSource = dragSource:gsub(
+        "if input.UserInputType == Enum.UserInputType.MouseButton1 then",
+        "if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then",
+        1
+    )
+    dragSource = dragSource:gsub(
+        "if input.UserInputType == Enum.UserInputType.MouseMovement then",
+        "if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then",
+        1
+    )
+    assert(dragSource ~= before, "PPHud drag handler patch did not apply")
+    source = source:sub(1, dragStart - 1) .. dragSource .. source:sub(dragEnd)
     checkPatchStage("touch drag handler")
 
     local chunk, compileError = loadstring(source)

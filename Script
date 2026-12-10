@@ -198,10 +198,10 @@ local success, Library = pcall(function()
     local iconSizeStart = source:find("Size = UDim2.new(0, 10, 0, 10)", resizeIconStart, true)
     local buttonSizeStart = source:find("Size = UDim2.new(0, 10, 0, 10)", resizeButtonStart, true)
     assert(iconSizeStart and buttonSizeStart, "PPHud resize handle dimensions changed")
-    source = source:sub(1, iconSizeStart - 1) .. "Size = UDim2.new(0, 26, 0, 26)" .. source:sub(iconSizeStart + #"Size = UDim2.new(0, 10, 0, 10)" - 1)
+    source = source:sub(1, iconSizeStart - 1) .. "Size = UDim2.new(0, 26, 0, 26)" .. source:sub(iconSizeStart + #"Size = UDim2.new(0, 10, 0, 10)")
     resizeButtonStart = source:find('Name = "ResizeButton"', resizeIconStart, true)
     buttonSizeStart = source:find("Size = UDim2.new(0, 10, 0, 10)", resizeButtonStart, true)
-    source = source:sub(1, buttonSizeStart - 1) .. "Size = UDim2.new(0, 26, 0, 26)" .. source:sub(buttonSizeStart + #"Size = UDim2.new(0, 10, 0, 10)" - 1)
+    source = source:sub(1, buttonSizeStart - 1) .. "Size = UDim2.new(0, 26, 0, 26)" .. source:sub(buttonSizeStart + #"Size = UDim2.new(0, 10, 0, 10)")
 
     local consoleStart = source:find('  local Console = Utilities:Create("Frame", {', 1, true)
     local bottomTextMarker = '  local bottomText = Window.Main.Bottom.BottomText'
@@ -324,8 +324,8 @@ local success, Library = pcall(function()
 ]]
     source = source:sub(1, first - 1) .. replacement .. source:sub(last)
 
-    local chunk = loadstring(source)
-    assert(chunk, "PPHud compilation failed")
+    local chunk, compileError = loadstring(source)
+    assert(chunk, "PPHud compilation failed: " .. tostring(compileError))
     return chunk()
 end)
 

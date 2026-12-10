@@ -343,6 +343,10 @@ local PlayerTab = Window:Tab({
     Text = "Players"
 })
 
+local MiscTab = Window:Tab({
+    Text = "Misc"
+})
+
 local MainSection = VisualTab:Section({
     Text = "ESP Controls"
 })
@@ -359,6 +363,10 @@ local PlayerSection = PlayerTab:Section({
 local UtilitySection = PlayerTab:Section({
     Text = "Utilities",
     Side = "Right"
+})
+
+local MiscSection = MiscTab:Section({
+    Text = "Miscellaneous"
 })
 
 -- Visual controls
@@ -656,7 +664,18 @@ _G.PPHudESP_Cleanup = function()
     pcall(function()
         Window:Exit()
     end)
+
+    _G.PPHudESP_Cleanup = nil
 end
+
+MiscSection:Button({
+    Text = "Completely Close Script",
+    Callback = function()
+        if _G.PPHudESP_Cleanup then
+            _G.PPHudESP_Cleanup()
+        end
+    end
+})
 
 VisualTab:Select()
 

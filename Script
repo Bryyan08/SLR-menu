@@ -245,6 +245,7 @@ end
 assert(MainFrame, "Yun V2 main frame not found")
 local minimized = false
 local normalTopbarSize = Topbar.Size
+
 local MinimizeButton = Instance.new("TextButton")
 MinimizeButton.Name = "ESP_Minimize"
 MinimizeButton.Size = UDim2.fromOffset(28, 22)
@@ -256,44 +257,73 @@ MinimizeButton.TextSize = 18
 MinimizeButton.Font = Enum.Font.GothamBold
 MinimizeButton.ZIndex = 20
 MinimizeButton.Parent = Topbar
+
 local function setMinimized(state)
     minimized = state
     MainFrame.Visible = not state
-    Topbar.Size = state and UDim2.new(normalTopbarSize.X.Scale, normalTopbarSize.X.Offset, 0, 26) or normalTopbarSize
+    Topbar.Size = state
+        and UDim2.new(normalTopbarSize.X.Scale, normalTopbarSize.X.Offset, 0, 26)
+        or normalTopbarSize
     MinimizeButton.Text = state and "+" or "−"
 end
-table.insert(Connections, MinimizeButton.Activated:Connect(function() setMinimized(not minimized) end))
+
+table.insert(Connections, MinimizeButton.Activated:Connect(function()
+    setMinimized(not minimized)
+end))
+
+-- Resize from a dedicated corner grip. Keep the actual topbar and content frame in sync.
 local ResizeHandle = Instance.new("TextButton")
 ResizeHandle.Name = "ESP_ResizeHandle"
-ResizeHandle.Size = UDim2.fromOffset(28, 28)
-ResizeHandle.Position = UDim2.new(1, -28, 1, -28)
+ResizeHandle.Size = UDim2.fromOffset(32, 32)
+ResizeHandle.AnchorPoint = Vector2.new(1, 1)
+ResizeHandle.Position = UDim2.new(1, 0, 1, 0)
 ResizeHandle.BackgroundColor3 = Color3.fromRGB(255, 80, 110)
 ResizeHandle.Text = "◢"
 ResizeHandle.TextColor3 = Color3.new(1, 1, 1)
-ResizeHandle.TextSize = 16
-ResizeHandle.ZIndex = 50
+ResizeHandle.TextSize = 17
+ResizeHandle.Font = Enum.Font.GothamBold
+ResizeHandle.ZIndex = 100
 ResizeHandle.Active = true
 ResizeHandle.Parent = MainFrame
-local resizing, resizeInput, resizeOrigin, initialWidth, initialHeight = false, nil, nil, nil, nil
+
+local resizing = false
+local resizeInput = nil
+local resizeOrigin = nil
+local initialWidth = nil
+local initialHeight = nil
+
 table.insert(Connections, ResizeHandle.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        resizing, resizeInput, resizeOrigin = true, input, input.Position
-        initialWidth, initialHeight = Topbar.AbsoluteSize.X, MainFrame.AbsoluteSize.Y
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        resizing = true
+        resizeInput = input
+        resizeOrigin = input.Position
+        initialWidth = Topbar.AbsoluteSize.X
+        initialHeight = MainFrame.AbsoluteSize.Y
     end
 end))
+
 table.insert(Connections, UIS.InputChanged:Connect(function(input)
-    if resizing and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-        local delta = input.Position - resizeOrigin
-        local width = math.clamp(initialWidth + delta.X, 360, 900)
-        local height = math.clamp(initialHeight + delta.Y, 250, 750)
-        Topbar.Size = UDim2.new(0, width, 0, normalTopbarSize.Y.Offset)
-        MainFrame.Size = UDim2.new(1, 0, 0, height)
-        normalTopbarSize = Topbar.Size
-    end
+    if not resizing then return end
+    local isMouseMove = input.UserInputType == Enum.UserInputType.MouseMovement
+    local isActiveTouch = input.UserInputType == Enum.UserInputType.Touch
+        and resizeInput ~= nil
+        and input == resizeInput
+    if not isMouseMove and not isActiveTouch then return end
+
+    local delta = input.Position - resizeOrigin
+    local width = math.clamp(initialWidth + delta.X, 360, math.max(360, workspace.CurrentCamera.ViewportSize.X - 24))
+    local height = math.clamp(initialHeight + delta.Y, 250, math.max(250, workspace.CurrentCamera.ViewportSize.Y - 80))
+    normalTopbarSize = UDim2.new(0, width, 0, normalTopbarSize.Y.Offset)
+    Topbar.Size = normalTopbarSize
+    MainFrame.Size = UDim2.new(1, 0, 0, height)
 end))
+
 table.insert(Connections, UIS.InputEnded:Connect(function(input)
-    if input == resizeInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        resizing, resizeInput = false, nil
+    if input == resizeInput
+        or (input.UserInputType == Enum.UserInputType.MouseButton1 and resizing) then
+        resizing = false
+        resizeInput = nil
     end
 end))
 
@@ -525,6 +555,22 @@ local function shutdown()
 end
 
 _G.PPHudESP_Cleanup = shutdown
+
+-- Always-visible close control in the title bar (works with mouse and touch).
+local CloseButton = Instance.new("TextButton")
+CloseButton.Name = "ESP_Close"
+CloseButton.Size = UDim2.fromOffset(28, 22)
+CloseButton.Position = UDim2.new(1, -64, 0, 2)
+CloseButton.BackgroundColor3 = Color3.fromRGB(150, 45, 55)
+CloseButton.TextColor3 = Color3.new(1, 1, 1)
+CloseButton.Text = "×"
+CloseButton.TextSize = 20
+CloseButton.Font = Enum.Font.GothamBold
+CloseButton.ZIndex = 20
+CloseButton.Parent = Topbar
+table.insert(Connections, CloseButton.Activated:Connect(function()
+    shutdown()
+end))
 
 MiscSection:Button({
     name = "Completely Close Script",

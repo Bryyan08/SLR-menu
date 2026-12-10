@@ -155,42 +155,29 @@ local success, Library = pcall(function()
     local dragStart = source:find("    function utility.drag(obj, dragSpeed)", 1, true)
     local dragEnd = source:find("    function utility.get_center", dragStart or 1, true)
     assert(dragStart and dragEnd, "Yun V2 drag function not found")
-
     local touchDrag = [[
     function utility.drag(obj, dragSpeed)
         local dragging = false
-        local dragInput
-        local startPosition
         local startPointer
-
+        local startPosition
         obj.Active = true
         obj.InputBegan:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch then
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
                 dragging = true
-                dragInput = input
                 startPointer = input.Position
                 startPosition = obj.Position
             end
         end)
-
-        obj.InputEnded:Connect(function(input)
-            if input == dragInput
-            or input.UserInputType == Enum.UserInputType.MouseButton1 then
-                dragging = false
-                dragInput = nil
-            end
-        end)
-
         inputService.InputChanged:Connect(function(input)
             if not dragging then return end
-            if input.UserInputType == Enum.UserInputType.MouseMovement
-            or (input.UserInputType == Enum.UserInputType.Touch and input == dragInput) then
+            if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
                 local delta = input.Position - startPointer
-                obj.Position = UDim2.new(
-                    startPosition.X.Scale, startPosition.X.Offset + delta.X,
-                    startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
-                )
+                obj.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X, startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
+            end
+        end)
+        inputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = false
             end
         end)
     end
@@ -205,6 +192,93 @@ local success, Library = pcall(function()
     source = source:gsub(
         '    local gui = utility.create("ScreenGui")',
         '    local gui = utility.create("ScreenGui")\n    gui.Name = "YunV2ESP"\n    library.Gui = gui',
+        1
+    )
+
+    -- Expose the live GUI and add minimize and resize controls to Yun's window.
+    local windowMarker = '        local windowTypes = utility.table({count = 0})'
+    assert(source:find(windowMarker, 1, true), "Yun V2 window creation point not found")
+    local windowControls = [[
+        local windowTypes = utility.table({count = 0})
+        library.Gui = gui
+
+        local minimized = false
+        local normalTopbarSize = topbar.Size
+
+        function windowTypes:Minimize()
+            minimized = true
+            main.Visible = false
+            topbar.Size = UDim2.new(normalTopbarSize.X.Scale, normalTopbarSize.X.Offset, 0, 26)
+        end
+
+        function windowTypes:Restore()
+            minimized = false
+            main.Visible = true
+            topbar.Size = normalTopbarSize
+        end
+
+        function windowTypes:ToggleMinimize()
+            if minimized then self:Restore() else self:Minimize() end
+        end
+
+        local minimizeButton = utility.create("TextButton", {
+            Name = "YunMinimize",
+            ZIndex = 10,
+            Size = UDim2.new(0, 24, 0, 20),
+            Position = UDim2.new(1, -30, 0, 3),
+            BackgroundColor3 = Color3.fromRGB(55, 55, 55),
+            TextColor3 = Color3.fromRGB(255, 255, 255),
+            Text = "_",
+            TextSize = 18,
+            Font = Enum.Font.GothamBold,
+            Parent = topbar
+        })
+        minimizeButton.Activated:Connect(function() windowTypes:ToggleMinimize() end)
+
+        local resizeHandle = utility.create("TextButton", {
+            Name = "YunResizeHandle",
+            ZIndex = 20,
+            Size = UDim2.new(0, 20, 0, 20),
+            Position = UDim2.new(1, -20, 1, -20),
+            BackgroundColor3 = Color3.fromRGB(255, 80, 110),
+            Text = "",
+            Active = true,
+            Parent = main
+        })
+
+        local resizing = false
+        local resizeStart
+        local startWidth
+        local startHeight
+        resizeHandle.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                resizing = true
+                resizeStart = input.Position
+                startWidth = topbar.AbsoluteSize.X
+                startHeight = main.AbsoluteSize.Y
+            end
+        end)
+        inputService.InputChanged:Connect(function(input)
+            if not resizing then return end
+            if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                local delta = input.Position - resizeStart
+                local width = math.clamp(startWidth + delta.X, 360, 900)
+                local height = math.clamp(startHeight + delta.Y, 250, 750)
+                topbar.Size = UDim2.new(0, width, 0, 26)
+                main.Size = UDim2.new(0, width, 0, height)
+                normalTopbarSize = UDim2.new(0, width, 0, 26)
+            end
+        end)
+        inputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                resizing = false
+            end
+        end)
+
+]]
+    source = source:gsub(
+        windowMarker,
+        function() return windowControls end,
         1
     )
 
@@ -453,10 +527,10 @@ corner.Parent = RecoveryButton
 
 table.insert(Connections, RecoveryButton.Activated:Connect(function()
     if RecoveryButton.Text == "HIDE HUB" then
-        Window:Hide()
+        Window:Minimize()
         RecoveryButton.Text = "OPEN HUB"
     else
-        Window:Show()
+        Window:Restore()
         RecoveryButton.Text = "HIDE HUB"
     end
 end))

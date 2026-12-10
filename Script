@@ -19,6 +19,53 @@ local SelectedPlayer = "Everyone"
 local Highlights = {}
 local Connections = {}
 local running = true
+
+-- Visual-only FOV guide. This does not select targets or modify aiming/shots.
+local RunService = game:GetService("RunService")
+local FOVEnabled = false
+local FOVRadius = 120
+local FOVColor = Color3.fromRGB(255, 255, 255)
+local FOVTransparency = 0.15
+
+local FOVGui = Instance.new("ScreenGui")
+FOVGui.Name = "SLR_AimFOV"
+FOVGui.ResetOnSpawn = false
+FOVGui.DisplayOrder = 999998
+FOVGui.Parent = game:GetService("CoreGui")
+
+local FOVCircle = Instance.new("Frame")
+FOVCircle.Name = "FOVCircle"
+FOVCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+FOVCircle.Size = UDim2.fromOffset(FOVRadius * 2, FOVRadius * 2)
+FOVCircle.BackgroundTransparency = 1
+FOVCircle.Visible = false
+FOVCircle.Parent = FOVGui
+
+local FOVCorner = Instance.new("UICorner")
+FOVCorner.CornerRadius = UDim.new(1, 0)
+FOVCorner.Parent = FOVCircle
+
+local FOVStroke = Instance.new("UIStroke")
+FOVStroke.Thickness = 1.5
+FOVStroke.Color = FOVColor
+FOVStroke.Transparency = FOVTransparency
+FOVStroke.Parent = FOVCircle
+
+local function updateFOVCircle()
+    FOVCircle.Visible = FOVEnabled
+    FOVCircle.Size = UDim2.fromOffset(FOVRadius * 2, FOVRadius * 2)
+    FOVStroke.Color = FOVColor
+    FOVStroke.Transparency = FOVTransparency
+end
+
+table.insert(Connections, RunService.RenderStepped:Connect(function()
+    if not running then return end
+    local camera = workspace.CurrentCamera
+    if camera then
+        local viewport = camera.ViewportSize
+        FOVCircle.Position = UDim2.fromOffset(viewport.X / 2, viewport.Y / 2)
+    end
+end))
 local function removeHighlight(player)
     local highlight = Highlights[player]
     if highlight then
@@ -193,7 +240,8 @@ end)
 if not success or not Library then
     running = false
     clearHighlights()
-    warn("Yun V2 failed: " .. tostring(Library))
+    pcall(function() FOVGui:Destroy() end)
+    warn("Yun V2 failed:  .. tostring(Library))
     return
 end
 
@@ -302,11 +350,64 @@ table.insert(Connections, UIS.InputEnded:Connect(function(input)
 end))
 
 local VisualTab = Window:Tab("Visuals")
+local AimTab = Window:Tab("Aim Assist")
 local MiscTab = Window:Tab("Misc")
 
 local MainSection = VisualTab:Section({name = "ESP Controls", column = 1})
 local AppearanceSection = VisualTab:Section({name = "ESP Appearance", column = 2})
+local FOVSection = AimTab:Section({name = "FOV Visual", column = 1})
 local MiscSection = MiscTab:Section({name = "Miscellaneous", column = 1})
+
+FOVSection:Toggle({
+    name = "Show FOV Circle",
+    callback = function(value)
+        FOVEnabled = value
+        updateFOVCircle()
+    end
+})
+
+FOVSection:Slider({
+    min = 40,
+    max = 500,
+    default = 120,
+    decimals = 0,
+    valueText = "FOV Radius: [VALUE] px",
+    callback = function(value)
+        FOVRadius = value
+        updateFOVCircle()
+    end
+})
+
+local fovColors = {
+    White = Color3.fromRGB(255, 255, 255),
+    Red = Color3.fromRGB(255, 70, 70),
+    Pink = Color3.fromRGB(255, 105, 180),
+    Cyan = Color3.fromRGB(0, 220, 220),
+    Green = Color3.fromRGB(60, 220, 100),
+    Yellow = Color3.fromRGB(255, 220, 50)
+}
+FOVSection:Dropdown({
+    name = "FOV Circle Color",
+    content = {"White", "Red", "Pink", "Cyan", "Green", "Yellow"},
+    callback = function(value)
+        if value and fovColors[value] then
+            FOVColor = fovColors[value]
+            updateFOVCircle()
+        end
+    end
+}):Set("White")
+
+FOVSection:Slider({
+    min = 0,
+    max = 90,
+    default = 15,
+    decimals = 0,
+    valueText = "Circle Transparency: [VALUE]%",
+    callback = function(value)
+        FOVTransparency = value / 100
+        updateFOVCircle()
+    end
+})
 
 local ESPCheck = MainSection:Toggle({
     name = "Enable ESP",
@@ -437,6 +538,7 @@ local function shutdown()
     end
 
     pcall(function() RecoveryGui:Destroy() end)
+    pcall(function() FOVGui:Destroy() end)
     pcall(function()
         if Library.Gui then Library.Gui:Destroy() end
     end)

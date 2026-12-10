@@ -10,24 +10,21 @@ local ESPEnabled = false
 local TeamCheck = false
 local FillEnabled = true
 local OutlineEnabled = true
-
 local FillColor = Color3.fromRGB(255, 70, 70)
 local OutlineColor = Color3.fromRGB(255, 255, 255)
-
 local FillTransparency = 0.5
 local OutlineTransparency = 0
 local SelectedPlayer = "Everyone"
-local PlayerDropdown = nil
 
 local Highlights = {}
 local Connections = {}
 local running = true
+local PlayerDropdown
 
 local function removeHighlight(player)
-    if Highlights[player] then
-        pcall(function()
-            Highlights[player]:Destroy()
-        end)
+    local highlight = Highlights[player]
+    if highlight then
+        pcall(function() highlight:Destroy() end)
         Highlights[player] = nil
     end
 end
@@ -39,48 +36,29 @@ local function clearHighlights()
 end
 
 local function updateHighlight(player)
-    if player == LocalPlayer then
-        return
-    end
+    if player == LocalPlayer then return end
 
-    if not ESPEnabled then
-        removeHighlight(player)
-        return
-    end
-
-    if SelectedPlayer ~= "Everyone"
-        and player.Name ~= SelectedPlayer then
-        removeHighlight(player)
-        return
-    end
-
-    if TeamCheck and player.Team == LocalPlayer.Team then
+    if not ESPEnabled
+        or (SelectedPlayer ~= "Everyone" and player.Name ~= SelectedPlayer)
+        or (TeamCheck and player.Team == LocalPlayer.Team) then
         removeHighlight(player)
         return
     end
 
     local character = player.Character
-    if not character then
-        removeHighlight(player)
-        return
-    end
-
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    if not humanoid or humanoid.Health <= 0 then
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not character or not humanoid or humanoid.Health <= 0 then
         removeHighlight(player)
         return
     end
 
     local highlight = Highlights[player]
-
     if not highlight or highlight.Parent ~= character then
         removeHighlight(player)
-
         highlight = Instance.new("Highlight")
-        highlight.Name = "PPHud_PlayerESP"
+        highlight.Name = "Yun_PlayerESP"
         highlight.Adornee = character
         highlight.Parent = character
-
         Highlights[player] = highlight
     end
 
@@ -98,20 +76,39 @@ local function updateAll()
     end
 end
 
+local function getPlayerList()
+    local list = {"Everyone"}
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            table.insert(list, player.Name)
+        end
+    end
+    return list
+end
+
+local function refreshPlayerDropdown()
+    if not PlayerDropdown then return end
+    local list = getPlayerList()
+    PlayerDropdown:Refresh(list)
+    if table.find(list, SelectedPlayer) then
+        PlayerDropdown:Set(SelectedPlayer)
+    else
+        SelectedPlayer = "Everyone"
+        PlayerDropdown:Set("Everyone")
+    end
+end
+
 local function connectPlayer(player)
     table.insert(Connections, player.CharacterAdded:Connect(function()
         task.wait(0.5)
-        updateHighlight(player)
+        if running then updateHighlight(player) end
     end))
-
     table.insert(Connections, player.CharacterRemoving:Connect(function()
         removeHighlight(player)
     end))
-
     table.insert(Connections, player:GetPropertyChangedSignal("Team"):Connect(function()
         updateHighlight(player)
     end))
-
     if player.Character then
         updateHighlight(player)
     end
@@ -124,277 +121,170 @@ end
 table.insert(Connections, Players.PlayerAdded:Connect(function(player)
     connectPlayer(player)
     task.wait(0.2)
-
-    if PlayerDropdown then
-        local list = {"Everyone"}
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LocalPlayer then
-                table.insert(list, p.Name)
-            end
-        end
-        PlayerDropdown:Refresh(list)
-    end
+    refreshPlayerDropdown()
 end))
 
 table.insert(Connections, Players.PlayerRemoving:Connect(function(player)
     removeHighlight(player)
-
     if SelectedPlayer == player.Name then
         SelectedPlayer = "Everyone"
     end
-
     task.wait(0.1)
-
-    if PlayerDropdown then
-        local list = {"Everyone"}
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LocalPlayer then
-                table.insert(list, p.Name)
-            end
-        end
-        PlayerDropdown:Refresh(list)
-    end
-
+    refreshPlayerDropdown()
     updateAll()
 end))
 
--- Update loop
 task.spawn(function()
     while running do
-        if ESPEnabled then
-            updateAll()
-        end
+        if ESPEnabled then updateAll() end
         task.wait(0.5)
     end
 end)
 
--- PPHud library loader
+-- Load and adapt Yun V2 Lib for Delta and iPad touch input.
 local success, Library = pcall(function()
-    local url = "https://raw.githubusercontent.com/Rain-Design/PPHUD/main/Library.lua"
-    local source = game:HttpGet(url)
-
-    local function checkPatchStage(stageName)
-        local testChunk, testError = loadstring(source)
-        if not testChunk then
-            error("PPHud syntax failed after " .. stageName .. ": " .. tostring(testError))
+    local source = game:HttpGet("https://raw.githubusercontent.com/ro0ti/Roblox-Scripting-UI/main/Yun%20V2%20Lib/Yun%20V2%20Lib%20Source.lua")
+    local function compileCheck(stage)
+        local fn, err = loadstring(source)
+        if not fn then
+            error("Yun V2 syntax failed after " .. stage .. ": " .. tostring(err))
         end
     end
+    compileCheck("download")
 
-    checkPatchStage("download")
+    local dragStart = source:find("    function utility.drag(obj, dragSpeed)", 1, true)
+    local dragEnd = source:find("    function utility.get_center", dragStart or 1, true)
+    assert(dragStart and dragEnd, "Yun V2 drag function not found")
 
-    -- Delta compatibility
-    source = source:gsub(
-        "if syn.protect_gui then",
-        "if syn and syn.protect_gui then"
-    )
-    checkPatchStage("Delta compatibility patch")
+    local touchDrag = [[
+    function utility.drag(obj, dragSpeed)
+        local dragging = false
+        local dragInput
+        local startPosition
+        local startPointer
 
-    -- Start window near screen center
-    source = source:gsub(
-        "Position = UDim2.new%(0, 600, 0, 270%)",
-        "Position = UDim2.new(0.5, -300, 0.5, -200)"
-    )
-    checkPatchStage("window position patch")
+        obj.Active = true
+        obj.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragInput = input
+                startPointer = input.Position
+                startPosition = obj.Position
+            end
+        end)
 
-    -- Resize only from the bottom-right handle, with separate mouse/touch tracking.
-    local resizeIconStart = source:find('Name = "ResizeIcon"', 1, true)
-    assert(resizeIconStart, "PPHud resize handle not found")
-    local resizeButtonStart = source:find('Name = "ResizeButton"', resizeIconStart, true)
-    assert(resizeButtonStart, "PPHud resize button not found")
-    local iconSizeStart = source:find("Size = UDim2.new(0, 10, 0, 10)", resizeIconStart, true)
-    local buttonSizeStart = source:find("Size = UDim2.new(0, 10, 0, 10)", resizeButtonStart, true)
-    assert(iconSizeStart and buttonSizeStart, "PPHud resize handle dimensions changed")
-    source = source:sub(1, iconSizeStart - 1) .. "Size = UDim2.new(0, 26, 0, 26)" .. source:sub(iconSizeStart + #"Size = UDim2.new(0, 10, 0, 10)")
-    resizeButtonStart = source:find('Name = "ResizeButton"', resizeIconStart, true)
-    buttonSizeStart = source:find("Size = UDim2.new(0, 10, 0, 10)", resizeButtonStart, true)
-    source = source:sub(1, buttonSizeStart - 1) .. "Size = UDim2.new(0, 26, 0, 26)" .. source:sub(buttonSizeStart + #"Size = UDim2.new(0, 10, 0, 10)")
-    checkPatchStage("resize handle patch")
+        obj.InputEnded:Connect(function(input)
+            if input == dragInput
+            or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging = false
+                dragInput = nil
+            end
+        end)
 
-    local consoleStart = source:find('  local Console = Utilities:Create("Frame", {', 1, true)
-    local bottomTextMarker = '  local bottomText = Window.Main.Bottom.BottomText'
-    local bottomTextStart = source:find(bottomTextMarker, consoleStart or 1, true)
-    assert(consoleStart and bottomTextStart, "PPHud console source changed")
-    source = source:sub(1, consoleStart - 1) .. bottomTextMarker .. source:sub(bottomTextStart + #bottomTextMarker)
-    checkPatchStage("console frame removal")
+        inputService.InputChanged:Connect(function(input)
+            if not dragging then return end
+            if input.UserInputType == Enum.UserInputType.MouseMovement
+            or (input.UserInputType == Enum.UserInputType.Touch and input == dragInput) then
+                local delta = input.Position - startPointer
+                obj.Position = UDim2.new(
+                    startPosition.X.Scale, startPosition.X.Offset + delta.X,
+                    startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+                )
+            end
+        end)
+    end
 
-    local consoleLogicStart = source:find('  bottomText.CloseConsole.MouseButton1Click:Connect(function()', 1, true)
-    local protectMarker = '  if syn and syn.protect_gui then'
-    local protectStart = source:find(protectMarker, consoleLogicStart or 1, true)
-    assert(consoleLogicStart and protectStart, "PPHud console controls changed")
-    local noConsoleLogic = [[
-  -- Console intentionally removed from this hub.
-  function WindowTable:ToggleConsole() end
-  function WindowTable:Message() end
-
-]]
-    source = source:sub(1, consoleLogicStart - 1) .. noConsoleLogic .. source:sub(protectStart)
-    checkPatchStage("console logic removal")
-
-    -- Replace the library's mouse-only resize callback with a dedicated touch/mouse handle.
-    local resizeStart = source:find("  ResizeButton.MouseButton1Down:Connect(function()", 1, true)
-    local resizeEnd = source:find("  TabContainer.ChildAdded:Connect(function()", resizeStart or 1, true)
-    assert(resizeStart and resizeEnd, "PPHud resize source changed; resize patch could not be applied")
-
-    local resizeHandler = [[
-  local resizing = false
-  local resizeInput, resizeStartPosition, initialSize
-
-  ResizeButton.InputBegan:Connect(function(input)
-      if input.UserInputType == Enum.UserInputType.MouseButton1
-      or input.UserInputType == Enum.UserInputType.Touch then
-          resizing = true
-          resizeInput = input
-          resizeStartPosition = input.Position
-          initialSize = Window.Main.AbsoluteSize
-          Utilities:Tween(Window.Main.Bottom.ResizeIcon, .125, {ImageColor3 = Colors.Accent})
-      end
-  end)
-
-  UserInputService.InputChanged:Connect(function(input)
-      if not resizing then return end
-      local mouseMove = input.UserInputType == Enum.UserInputType.MouseMovement
-      local touchMove = input.UserInputType == Enum.UserInputType.Touch
-          and input == resizeInput
-      if mouseMove or touchMove then
-          local delta = input.Position - resizeStartPosition
-          local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-              or Vector2.new(800, 600)
-          local position = Window.Main.AbsolutePosition
-          local width = math.clamp(initialSize.X + delta.X, 300, math.max(300, math.min(1300, viewport.X - position.X)))
-          local height = math.clamp(initialSize.Y + delta.Y, 165, math.max(165, math.min(730, viewport.Y - position.Y)))
-          Window.Main.Size = UDim2.fromOffset(width, height)
-          SizeX.Value = width
-          SizeY.Value = height
-          ResizeTabs()
-      end
-  end)
-
-  UserInputService.InputEnded:Connect(function(input)
-      if resizing and (input == resizeInput
-      or input.UserInputType == Enum.UserInputType.MouseButton1) then
-          resizing = false
-          resizeInput = nil
-          Utilities:Tween(Window.Main.Bottom.ResizeIcon, .125, {ImageColor3 = Color3.fromRGB(255, 255, 255)})
-      end
-  end)
 
 ]]
-    source = source:sub(1, resizeStart - 1) .. resizeHandler .. source:sub(resizeEnd)
-    checkPatchStage("touch resize handler")
+    source = source:sub(1, dragStart - 1) .. touchDrag .. source:sub(dragEnd)
 
-    -- Minimal touch-aware patch to the library's original drag handler.
+    -- Expose the ScreenGui so the shutdown action can destroy the library completely.
+    local guiMarker = '    local gui = utility.create("ScreenGui")'
+    assert(source:find(guiMarker, 1, true), "Yun V2 GUI creation point not found")
     source = source:gsub(
-        "Window.Main.InputBegan:Connect",
-        "Window.Main.Topbar.InputBegan:Connect",
+        '    local gui = utility.create("ScreenGui")',
+        '    local gui = utility.create("ScreenGui")\n    gui.Name = "YunV2ESP"\n    library.Gui = gui',
         1
     )
+
+    -- Make sliders and color pickers accept touch input as well as mouse input.
     source = source:gsub(
         "if input.UserInputType == Enum.UserInputType.MouseButton1 then",
-        "if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then",
-        1
+        "if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then"
     )
     source = source:gsub(
         "if input.UserInputType == Enum.UserInputType.MouseMovement then",
-        "if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then",
-        1
+        "if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then"
     )
-    checkPatchStage("touch drag handler")
 
-    local chunk, compileError = loadstring(source)
-    assert(chunk, "PPHud compilation failed: " .. tostring(compileError))
-    return chunk()
+    compileCheck("Delta and touch compatibility patches")
+    local chunk, err = loadstring(source)
+    assert(chunk, "Yun V2 compilation failed: " .. tostring(err))
+    local library = chunk()
+    assert(library and library.Load, "Yun V2 did not return its library")
+    return library
 end)
 
 if not success or not Library then
     running = false
     clearHighlights()
-    warn("PPHud failed: " .. tostring(Library))
+    warn("Yun V2 failed: " .. tostring(Library))
     return
 end
 
--- Build PPHud
-local Window = Library:Window({
-    Text = "Player ESP | Delta"
+local Window = Library:Load({
+    name = "Player ESP | Yun V2",
+    sizeX = 540,
+    sizeY = 390,
+    color = Color3.fromRGB(255, 80, 110),
+    dragSpeed = 0.1
 })
 
-local VisualTab = Window:Tab({
-    Text = "Visuals"
-})
+local VisualTab = Window:Tab("Visuals")
+local PlayerTab = Window:Tab("Players")
+local MiscTab = Window:Tab("Misc")
 
-local PlayerTab = Window:Tab({
-    Text = "Players"
-})
+local MainSection = VisualTab:Section({name = "ESP Controls", column = 1})
+local AppearanceSection = VisualTab:Section({name = "ESP Appearance", column = 2})
+local PlayerSection = PlayerTab:Section({name = "Player Selection", column = 1})
+local UtilitySection = PlayerTab:Section({name = "Utilities", column = 2})
+local MiscSection = MiscTab:Section({name = "Miscellaneous", column = 1})
 
-local MiscTab = Window:Tab({
-    Text = "Misc"
-})
-
-local MainSection = VisualTab:Section({
-    Text = "ESP Controls"
-})
-
-local AppearanceSection = VisualTab:Section({
-    Text = "ESP Appearance",
-    Side = "Right"
-})
-
-local PlayerSection = PlayerTab:Section({
-    Text = "Player Selection"
-})
-
-local UtilitySection = PlayerTab:Section({
-    Text = "Utilities",
-    Side = "Right"
-})
-
-local MiscSection = MiscTab:Section({
-    Text = "Miscellaneous"
-})
-
--- Visual controls
-local ESPCheck = MainSection:Check({
-    Text = "Enable ESP",
-    Callback = function(value)
+local ESPCheck = MainSection:Toggle({
+    name = "Enable ESP",
+    callback = function(value)
         ESPEnabled = value
-        if value then
-            updateAll()
-        else
-            clearHighlights()
-        end
+        if value then updateAll() else clearHighlights() end
     end
 })
 
-local TeamCheckBox = MainSection:Check({
-    Text = "Team Check",
-    Callback = function(value)
+local TeamCheckBox = MainSection:Toggle({
+    name = "Team Check",
+    callback = function(value)
         TeamCheck = value
         updateAll()
     end
 })
 
-local FillCheck = MainSection:Check({
-    Text = "Show Fill",
-    Default = true,
-    Callback = function(value)
+local FillCheck = MainSection:Toggle({
+    name = "Show Fill",
+    callback = function(value)
         FillEnabled = value
         updateAll()
     end
 })
 
-local OutlineCheck = MainSection:Check({
-    Text = "Show Outline",
-    Default = true,
-    Callback = function(value)
+local OutlineCheck = MainSection:Toggle({
+    name = "Show Outline",
+    callback = function(value)
         OutlineEnabled = value
         updateAll()
     end
 })
+FillCheck:Toggle(true)
+OutlineCheck:Toggle(true)
 
--- PPHud Lib currently initializes checkboxes visually as off, so sync the intended defaults.
-FillCheck:Set(true)
-OutlineCheck:Set(true)
-
--- Color presets
 local colors = {
     Red = Color3.fromRGB(255, 70, 70),
     Pink = Color3.fromRGB(255, 105, 180),
@@ -406,127 +296,115 @@ local colors = {
     White = Color3.fromRGB(255, 255, 255),
     Orange = Color3.fromRGB(255, 140, 40)
 }
+local colorNames = {"Red", "Pink", "Purple", "Blue", "Cyan", "Green", "Yellow", "White", "Orange"}
 
-local colorNames = {
-    "Red", "Pink", "Purple", "Blue",
-    "Cyan", "Green", "Yellow", "White", "Orange"
-}
-
-AppearanceSection:Dropdown({
-    Text = "Fill Color",
-    List = colorNames,
-    Default = "Red",
-    Callback = function(value)
-        FillColor = colors[value] or FillColor
-        updateAll()
-    end
-})
-
-AppearanceSection:Dropdown({
-    Text = "Outline Color",
-    List = colorNames,
-    Default = "White",
-    Callback = function(value)
-        OutlineColor = colors[value] or OutlineColor
-        updateAll()
-    end
-})
-
-AppearanceSection:Dropdown({
-    Text = "Fill Transparency",
-    List = {"0%", "10%", "25%", "40%", "50%", "60%", "75%", "90%"},
-    Default = "50%",
-    Callback = function(value)
-        FillTransparency = tonumber(value:match("%d+")) / 100
-        updateAll()
-    end
-})
-
-AppearanceSection:Dropdown({
-    Text = "Outline Transparency",
-    List = {"0%", "10%", "25%", "50%", "75%", "90%"},
-    Default = "0%",
-    Callback = function(value)
-        OutlineTransparency = tonumber(value:match("%d+")) / 100
-        updateAll()
-    end
-})
-
--- Player selection
-local function getPlayerList()
-    local list = {"Everyone"}
-
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer then
-            table.insert(list, player.Name)
+local FillColorDropdown = AppearanceSection:Dropdown({
+    name = "Fill Color",
+    content = colorNames,
+    callback = function(value)
+        if value and colors[value] then
+            FillColor = colors[value]
+            updateAll()
         end
     end
+})
+FillColorDropdown:Set("Red")
 
-    return list
-end
+local OutlineColorDropdown = AppearanceSection:Dropdown({
+    name = "Outline Color",
+    content = colorNames,
+    callback = function(value)
+        if value and colors[value] then
+            OutlineColor = colors[value]
+            updateAll()
+        end
+    end
+})
+OutlineColorDropdown:Set("White")
+
+AppearanceSection:Slider({
+    min = 0,
+    max = 100,
+    default = 50,
+    decimals = 0,
+    valueText = "Fill Transparency: [VALUE]%",
+    callback = function(value)
+        FillTransparency = value / 100
+        updateAll()
+    end
+})
+
+AppearanceSection:Slider({
+    min = 0,
+    max = 100,
+    default = 0,
+    decimals = 0,
+    valueText = "Outline Transparency: [VALUE]%",
+    callback = function(value)
+        OutlineTransparency = value / 100
+        updateAll()
+    end
+})
 
 PlayerDropdown = PlayerSection:Dropdown({
-    Text = "Select Player",
-    List = getPlayerList(),
-    Default = "Everyone",
-    Callback = function(value)
-        SelectedPlayer = value
-        updateAll()
+    name = "Select Player",
+    content = getPlayerList(),
+    callback = function(value)
+        if value then
+            SelectedPlayer = value
+            updateAll()
+        end
+    end
+})
+PlayerDropdown:Set("Everyone")
+
+PlayerSection:Button({
+    name = "Refresh Player List",
+    callback = function()
+        refreshPlayerDropdown()
     end
 })
 
 PlayerSection:Button({
-    Text = "Refresh Player List",
-    Callback = function()
-        PlayerDropdown:Refresh(getPlayerList())
-    end
-})
-
-PlayerSection:Button({
-    Text = "Highlight Everyone",
-    Callback = function()
+    name = "Highlight Everyone",
+    callback = function()
         SelectedPlayer = "Everyone"
-        PlayerDropdown:Select("Everyone")
+        PlayerDropdown:Set("Everyone")
         updateAll()
     end
 })
 
 PlayerSection:Button({
-    Text = "Clear Selected Highlight",
-    Callback = function()
+    name = "Clear Selected Highlight",
+    callback = function()
         if SelectedPlayer ~= "Everyone" then
             local player = Players:FindFirstChild(SelectedPlayer)
-            if player then
-                removeHighlight(player)
-            end
+            if player then removeHighlight(player) end
         end
     end
 })
 
--- Utility controls
-local statusLabel = UtilitySection:Label({
-    Text = "Status: Ready"
-})
+local statusLabel = UtilitySection:Label("Status: Ready")
 
 UtilitySection:Button({
-    Text = "Refresh All Highlights",
-    Callback = function()
+    name = "Refresh All Highlights",
+    callback = function()
         updateAll()
         statusLabel:Set("Status: Refreshed")
     end
 })
 
 UtilitySection:Button({
-    Text = "Remove All Highlights",
-    Callback = function()
+    name = "Remove All Highlights",
+    callback = function()
         clearHighlights()
         statusLabel:Set("Status: Highlights removed")
     end
 })
 
 UtilitySection:Button({
-    Text = "Reset ESP Settings",
-    Callback = function()
+    name = "Reset ESP Settings",
+    callback = function()
         ESPEnabled = false
         TeamCheck = false
         FillEnabled = true
@@ -537,19 +415,21 @@ UtilitySection:Button({
         OutlineColor = colors.White
         SelectedPlayer = "Everyone"
 
-        ESPCheck:Set(false)
-        TeamCheckBox:Set(false)
-        FillCheck:Set(true)
-        OutlineCheck:Set(true)
+        ESPCheck:Toggle(false)
+        TeamCheckBox:Toggle(false)
+        FillCheck:Toggle(true)
+        OutlineCheck:Toggle(true)
+        FillColorDropdown:Set("Red")
+        OutlineColorDropdown:Set("White")
+        PlayerDropdown:Set("Everyone")
         clearHighlights()
-        PlayerDropdown:Select("Everyone")
         statusLabel:Set("Status: Settings reset")
     end
 })
 
--- Separate recovery button
+-- Floating recovery control: tap to hide/show the Yun window.
 local RecoveryGui = Instance.new("ScreenGui")
-RecoveryGui.Name = "PPHudRecovery"
+RecoveryGui.Name = "YunESPRecovery"
 RecoveryGui.ResetOnSpawn = false
 RecoveryGui.DisplayOrder = 999999
 RecoveryGui.Parent = game:GetService("CoreGui")
@@ -565,100 +445,42 @@ RecoveryButton.TextSize = 14
 RecoveryButton.Font = Enum.Font.GothamBold
 RecoveryButton.Active = true
 RecoveryButton.Parent = RecoveryGui
-
 local corner = Instance.new("UICorner")
 corner.CornerRadius = UDim.new(0, 8)
 corner.Parent = RecoveryButton
 
--- Tap to hide/show; drag to reposition without accidental activation.
-local moving = false
-local moved = false
-local moveInput
-local moveStart
-local buttonStart
-
-table.insert(Connections, RecoveryButton.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch
-    or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        moving = true
-        moved = false
-        moveInput = input
-        moveStart = input.Position
-        buttonStart = RecoveryButton.Position
+table.insert(Connections, RecoveryButton.Activated:Connect(function()
+    if RecoveryButton.Text == "HIDE HUB" then
+        Window:Hide()
+        RecoveryButton.Text = "OPEN HUB"
+    else
+        Window:Show()
+        RecoveryButton.Text = "HIDE HUB"
     end
 end))
 
-table.insert(Connections, UIS.InputChanged:Connect(function(input)
-    if not moving then return end
-
-    local mouseMove = input.UserInputType == Enum.UserInputType.MouseMovement
-    local touchMove = input.UserInputType == Enum.UserInputType.Touch
-        and input == moveInput
-
-    if mouseMove or touchMove then
-        local delta = input.Position - moveStart
-        if delta.Magnitude > 6 then
-            moved = true
-        end
-
-        local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-            or Vector2.new(800, 600)
-        local maxX = math.max(0, viewport.X - RecoveryButton.AbsoluteSize.X)
-        local maxY = math.max(0, viewport.Y - RecoveryButton.AbsoluteSize.Y)
-
-        RecoveryButton.Position = UDim2.fromOffset(
-            math.clamp(buttonStart.X.Offset + delta.X, 0, maxX),
-            math.clamp(buttonStart.Y.Offset + delta.Y, 0, maxY)
-        )
-    end
-end))
-
-table.insert(Connections, UIS.InputEnded:Connect(function(input)
-    if moving and (input == moveInput
-    or input.UserInputType == Enum.UserInputType.MouseButton1) then
-        moving = false
-
-        if not moved then
-            Window:Toggle()
-            RecoveryButton.Text = RecoveryButton.Text == "HIDE HUB"
-                and "OPEN HUB" or "HIDE HUB"
-        end
-
-        moveInput = nil
-    end
-end))
-
--- Cleanup
-_G.PPHudESP_Cleanup = function()
+local function shutdown()
+    if not running then return end
     running = false
     clearHighlights()
 
     for _, connection in ipairs(Connections) do
-        pcall(function()
-            connection:Disconnect()
-        end)
+        pcall(function() connection:Disconnect() end)
     end
 
+    pcall(function() RecoveryGui:Destroy() end)
     pcall(function()
-        RecoveryGui:Destroy()
-    end)
-
-    pcall(function()
-        Window:Exit()
+        if Library.Gui then Library.Gui:Destroy() end
     end)
 
     _G.PPHudESP_Cleanup = nil
 end
 
+_G.PPHudESP_Cleanup = shutdown
+
 MiscSection:Button({
-    Text = "Completely Close Script",
-    Callback = function()
-        if _G.PPHudESP_Cleanup then
-            _G.PPHudESP_Cleanup()
-        end
+    name = "Completely Close Script",
+    callback = function()
+        shutdown()
     end
 })
-
-VisualTab:Select()
-
-print("PPHud Player ESP loaded successfully")

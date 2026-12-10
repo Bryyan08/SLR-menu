@@ -289,33 +289,50 @@ local success, Library = pcall(function()
 
     -- Patch the library's original drag handler in place. This avoids replacing
     -- a large source region and keeps the resize handler independent.
-    local startText = "  local dragging = false\n  local dragInput, mousePos, framePos"
+    -- Replace only the original drag block with a touch-aware title-bar drag handler.
+    local startText = "  local dragging = false\\n  local dragInput, mousePos, framePos"
     local endText = "  function WindowTable:Exit()"
     local dragStart = source:find(startText, 1, true)
     local dragEnd = source:find(endText, dragStart or 1, true)
     assert(dragStart and dragEnd, "PPHud drag source changed")
 
-    local dragSource = source:sub(dragStart, dragEnd - 1)
-    local before = dragSource
-    dragSource = dragSource:gsub(
-        "Window.Main.InputBegan:Connect",
-        "Window.Main.Topbar.InputBegan:Connect",
-        1
-    )
-    dragSource = dragSource:gsub(
-        "if input.UserInputType == Enum.UserInputType.MouseButton1 then",
-        "if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then",
-        1
-    )
-    dragSource = dragSource:gsub(
-        "if input.UserInputType == Enum.UserInputType.MouseMovement then",
-        "if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then",
-        1
-    )
-    -- Explicitly enable input on the window and title-bar layers for touch.
-    dragSource = "  Window.Main.Active = true\n  Window.Main.Topbar.Active = true\n  TabContainer.Active = true\n" .. dragSource
-    assert(dragSource ~= before, "PPHud drag handler patch did not apply")
-    source = source:sub(1, dragStart - 1) .. dragSource .. source:sub(dragEnd)
+    local dragHandler = [[
+  local dragging = false
+  local dragInput
+  local startPointer
+  local startPosition
+
+  Window.Main.Topbar.Active = true
+  Window.Main.Topbar.InputBegan:Connect(function(input)
+      if input.UserInputType == Enum.UserInputType.MouseButton1
+      or input.UserInputType == Enum.UserInputType.Touch then
+          dragging = true
+          dragInput = input
+          startPointer = input.Position
+          startPosition = Window.Main.Position
+          input.Changed:Connect(function()
+              if input.UserInputState == Enum.UserInputState.End then
+                  dragging = false
+                  dragInput = nil
+              end
+          end)
+      end
+  end)
+
+  UserInputService.InputChanged:Connect(function(input)
+      if not dragging then return end
+      if input.UserInputType == Enum.UserInputType.MouseMovement
+      or input.UserInputType == Enum.UserInputType.Touch then
+          local delta = input.Position - startPointer
+          Window.Main.Position = UDim2.new(
+              startPosition.X.Scale, startPosition.X.Offset + delta.X,
+              startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+          )
+      end
+  end)
+
+]]
+    source = source:sub(1, dragStart - 1) .. dragHandler .. source:sub(dragEnd)
     checkPatchStage("touch drag handler")
 
     local chunk, compileError = loadstring(source)

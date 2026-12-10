@@ -209,8 +209,8 @@ local success, Library = pcall(function()
     assert(consoleStart and bottomTextStart, "PPHud console source changed")
     source = source:sub(1, consoleStart - 1) .. bottomTextMarker .. source:sub(bottomTextStart + #bottomTextMarker)
 
-    local consoleLogicStart = source:find('  bottomText.CloseConsole.MouseButton1Click:Connect(function()', bottomTextStart, true)
-    local protectMarker = '  if syn.protect_gui then'
+    local consoleLogicStart = source:find('  bottomText.CloseConsole.MouseButton1Click:Connect(function()', 1, true)
+    local protectMarker = '  if syn and syn.protect_gui then'
     local protectStart = source:find(protectMarker, consoleLogicStart or 1, true)
     assert(consoleLogicStart and protectStart, "PPHud console controls changed")
     local noConsoleLogic = [[

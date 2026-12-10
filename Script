@@ -221,8 +221,10 @@ local success, Library = pcall(function()
     compileCheck("Delta and touch compatibility patches")
     local chunk, err = loadstring(source)
     assert(chunk, "Yun V2 compilation failed: " .. tostring(err))
-    local library = chunk()
-    assert(library and library.Load, "Yun V2 did not return its library")
+    chunk()
+    assert(type(initLibrary) == "function", "Yun V2 initializer was not defined")
+    local library = initLibrary()
+    assert(library and library.Load, "Yun V2 initializer did not return its library")
     return library
 end)
 

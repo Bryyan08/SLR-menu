@@ -190,6 +190,37 @@ local success, Library = pcall(function()
         "Position = UDim2.new(0.5, -300, 0.5, -200)"
     )
 
+    -- Resize only from the bottom-right handle, with separate mouse/touch tracking.
+    local resizeIconStart = source:find('Name = "ResizeIcon"', 1, true)
+    assert(resizeIconStart, "PPHud resize handle not found")
+    local resizeButtonStart = source:find('Name = "ResizeButton"', resizeIconStart, true)
+    assert(resizeButtonStart, "PPHud resize button not found")
+    local iconSizeStart = source:find("Size = UDim2.new(0, 10, 0, 10)", resizeIconStart, true)
+    local buttonSizeStart = source:find("Size = UDim2.new(0, 10, 0, 10)", resizeButtonStart, true)
+    assert(iconSizeStart and buttonSizeStart, "PPHud resize handle dimensions changed")
+    source = source:sub(1, iconSizeStart - 1) .. "Size = UDim2.new(0, 26, 0, 26)" .. source:sub(iconSizeStart + #"Size = UDim2.new(0, 10, 0, 10) - 1)
+    resizeButtonStart = source:find('Name = "ResizeButton"', resizeIconStart, true)
+    buttonSizeStart = source:find("Size = UDim2.new(0, 10, 0, 10)", resizeButtonStart, true)
+    source = source:sub(1, buttonSizeStart - 1) .. "Size = UDim2.new(0, 26, 0, 26)" .. source:sub(buttonSizeStart + #"Size = UDim2.new(0, 10, 0, 10) - 1)
+
+    local consoleStart = source:find('  local Console = Utilities:Create("Frame", {', 1, true)
+    local bottomTextMarker = '  local bottomText = Window.Main.Bottom.BottomText'
+    local bottomTextStart = source:find(bottomTextMarker, consoleStart or 1, true)
+    assert(consoleStart and bottomTextStart, "PPHud console source changed")
+    source = source:sub(1, consoleStart - 1) .. bottomTextMarker .. source:sub(bottomTextStart + #bottomTextMarker)
+
+    local consoleLogicStart = source:find('  bottomText.CloseConsole.MouseButton1Click:Connect(function()', bottomTextStart, true)
+    local protectMarker = '  if syn.protect_gui then'
+    local protectStart = source:find(protectMarker, consoleLogicStart or 1, true)
+    assert(consoleLogicStart and protectStart, "PPHud console controls changed")
+    local noConsoleLogic = [[
+  -- Console intentionally removed from this hub.
+  function WindowTable:ToggleConsole() end
+  function WindowTable:Message() end
+
+]]
+    source = source:sub(1, consoleLogicStart - 1) .. noConsoleLogic .. source:sub(protectStart)
+
     -- Replace mouse-only dragging with bounded mouse and touch dragging.
     local startText = "  local dragging = false\n  local dragInput, mousePos, framePos"
     local endText = "  function WindowTable:Exit()"
@@ -199,43 +230,43 @@ local success, Library = pcall(function()
     assert(first and last, "PPHud drag source changed; touch patch could not be applied")
 
     local replacement = [[
+  -- Drag only from the title bar. The resize corner is never a drag target.
   local dragging = false
   local dragInput, startPosition, framePosition
 
-  Window.Main.InputBegan:Connect(function(input)
+  Window.Main.Topbar.InputBegan:Connect(function(input)
       if input.UserInputType == Enum.UserInputType.MouseButton1
       or input.UserInputType == Enum.UserInputType.Touch then
           dragging = true
           dragInput = input
           startPosition = input.Position
           framePosition = Window.Main.AbsolutePosition
-
-          input.Changed:Connect(function()
-              if input.UserInputState == Enum.UserInputState.End then
-                  dragging = false
-              end
-          end)
       end
   end)
 
   UserInputService.InputChanged:Connect(function(input)
       if not dragging then return end
-
       local mouseMove = input.UserInputType == Enum.UserInputType.MouseMovement
       local touchMove = input.UserInputType == Enum.UserInputType.Touch
           and input == dragInput
-
       if mouseMove or touchMove then
           local delta = input.Position - startPosition
           local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
               or Vector2.new(800, 600)
           local maxX = math.max(0, viewport.X - Window.Main.AbsoluteSize.X)
           local maxY = math.max(0, viewport.Y - Window.Main.AbsoluteSize.Y)
-
           Window.Main.Position = UDim2.fromOffset(
               math.clamp(framePosition.X + delta.X, 0, maxX),
               math.clamp(framePosition.Y + delta.Y, 0, maxY)
           )
+      end
+  end)
+
+  UserInputService.InputEnded:Connect(function(input)
+      if dragging and (input == dragInput
+      or input.UserInputType == Enum.UserInputType.MouseButton1) then
+          dragging = false
+          dragInput = nil
       end
   end)
 

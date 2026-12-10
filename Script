@@ -186,18 +186,21 @@ local success, Library = pcall(function()
 ]]
     source = source:sub(1, dragStart - 1) .. touchDrag .. source:sub(dragEnd)
 
-    -- Expose the ScreenGui so the shutdown action can destroy the library completely.
+    -- Expose the ScreenGui using plain-string insertion (Yun source contains pattern characters).
     local guiMarker = '    local gui = utility.create("ScreenGui")'
-    assert(source:find(guiMarker, 1, true), "Yun V2 GUI creation point not found")
-    source = source:gsub(
-        '    local gui = utility.create("ScreenGui")',
-        '    local gui = utility.create("ScreenGui")\n    gui.Name = "YunV2ESP"\n    library.Gui = gui',
-        1
-    )
+    local guiStart = source:find(guiMarker, 1, true)
+    assert(guiStart, "Yun V2 GUI creation point not found")
+    local guiAfter = guiStart + #guiMarker
+    source = source:sub(1, guiStart - 1)
+        .. guiMarker
+        .. '\n    gui.Name = "YunV2ESP"\n    library.Gui = gui'
+        .. source:sub(guiAfter)
 
-    -- Expose the live GUI and add minimize and resize controls to Yun's window.
+    -- Replace Yun's window table declaration with functional controls.
     local windowMarker = '        local windowTypes = utility.table({count = 0})'
-    assert(source:find(windowMarker, 1, true), "Yun V2 window creation point not found")
+    local windowStart = source:find(windowMarker, 1, true)
+    assert(windowStart, "Yun V2 window creation point not found")
+    local windowAfter = windowStart + #windowMarker
     local windowControls = [[
         local windowTypes = utility.table({count = 0})
         library.Gui = gui
@@ -206,12 +209,14 @@ local success, Library = pcall(function()
         local normalTopbarSize = topbar.Size
 
         function windowTypes:Minimize()
+            if minimized then return end
             minimized = true
             main.Visible = false
-            topbar.Size = UDim2.new(normalTopbarSize.X.Scale, normalTopbarSize.X.Offset, 0, 26)
+            topbar.Size = UDim2.new(normalTopbarSize.X.Scale, normalTopbarSize.X.Offset, 0, 28)
         end
 
         function windowTypes:Restore()
+            if not minimized then return end
             minimized = false
             main.Visible = true
             topbar.Size = normalTopbarSize
@@ -223,64 +228,79 @@ local success, Library = pcall(function()
 
         local minimizeButton = utility.create("TextButton", {
             Name = "YunMinimize",
-            ZIndex = 10,
-            Size = UDim2.new(0, 24, 0, 20),
-            Position = UDim2.new(1, -30, 0, 3),
+            ZIndex = 20,
+            Size = UDim2.new(0, 28, 0, 22),
+            Position = UDim2.new(1, -34, 0, 2),
             BackgroundColor3 = Color3.fromRGB(55, 55, 55),
             TextColor3 = Color3.fromRGB(255, 255, 255),
-            Text = "_",
+            Text = "−",
             TextSize = 18,
             Font = Enum.Font.GothamBold,
+            Active = true,
             Parent = topbar
         })
-        minimizeButton.Activated:Connect(function() windowTypes:ToggleMinimize() end)
+        minimizeButton.Activated:Connect(function()
+            windowTypes:ToggleMinimize()
+        end)
 
         local resizeHandle = utility.create("TextButton", {
             Name = "YunResizeHandle",
-            ZIndex = 20,
-            Size = UDim2.new(0, 20, 0, 20),
-            Position = UDim2.new(1, -20, 1, -20),
+            ZIndex = 50,
+            Size = UDim2.new(0, 28, 0, 28),
+            Position = UDim2.new(1, -28, 1, -28),
             BackgroundColor3 = Color3.fromRGB(255, 80, 110),
-            Text = "",
+            TextColor3 = Color3.fromRGB(255, 255, 255),
+            Text = "◢",
+            TextSize = 16,
             Active = true,
+            AutoButtonColor = true,
             Parent = main
         })
 
         local resizing = false
+        local resizeInput
         local resizeStart
         local startWidth
         local startHeight
+
         resizeHandle.InputBegan:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
                 resizing = true
+                resizeInput = input
                 resizeStart = input.Position
                 startWidth = topbar.AbsoluteSize.X
                 startHeight = main.AbsoluteSize.Y
             end
         end)
+
         inputService.InputChanged:Connect(function(input)
             if not resizing then return end
-            if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            if input == resizeInput
+            or input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
                 local delta = input.Position - resizeStart
                 local width = math.clamp(startWidth + delta.X, 360, 900)
                 local height = math.clamp(startHeight + delta.Y, 250, 750)
-                topbar.Size = UDim2.new(0, width, 0, 26)
-                main.Size = UDim2.new(0, width, 0, height)
-                normalTopbarSize = UDim2.new(0, width, 0, 26)
+                topbar.Size = UDim2.new(0, width, 0, 28)
+                main.Size = UDim2.new(1, 0, 0, height)
+                normalTopbarSize = topbar.Size
             end
         end)
+
         inputService.InputEnded:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            if input == resizeInput
+            or input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
                 resizing = false
+                resizeInput = nil
             end
         end)
 
 ]]
-    source = source:gsub(
-        windowMarker,
-        function() return windowControls end,
-        1
-    )
+    source = source:sub(1, windowStart - 1)
+        .. windowControls
+        .. source:sub(windowAfter)
 
     -- Make sliders and color pickers accept touch input as well as mouse input.
     source = source:gsub(

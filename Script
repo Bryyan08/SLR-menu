@@ -1,5 +1,6 @@
 
 -- PPHud Player ESP | Delta iPad
+-- Updated: touch dragging patch, checkbox state synchronization, safer cleanup.
 -- All players / individual player / customization / recovery
 
 local Players = game:GetService("Players")
@@ -190,7 +191,7 @@ local success, Library = pcall(function()
     )
 
     -- Replace mouse-only dragging with bounded mouse and touch dragging.
-    local startText = "  local dragging = false\\n  local dragInput, mousePos, framePos"
+    local startText = "  local dragging = false\n  local dragInput, mousePos, framePos"
     local endText = "  function WindowTable:Exit()"
 
     local first = source:find(startText, 1, true)
@@ -285,7 +286,7 @@ local UtilitySection = PlayerTab:Section({
 })
 
 -- Visual controls
-MainSection:Check({
+local ESPCheck = MainSection:Check({
     Text = "Enable ESP",
     Callback = function(value)
         ESPEnabled = value
@@ -297,7 +298,7 @@ MainSection:Check({
     end
 })
 
-MainSection:Check({
+local TeamCheckBox = MainSection:Check({
     Text = "Team Check",
     Callback = function(value)
         TeamCheck = value
@@ -305,7 +306,7 @@ MainSection:Check({
     end
 })
 
-MainSection:Check({
+local FillCheck = MainSection:Check({
     Text = "Show Fill",
     Default = true,
     Callback = function(value)
@@ -314,7 +315,7 @@ MainSection:Check({
     end
 })
 
-MainSection:Check({
+local OutlineCheck = MainSection:Check({
     Text = "Show Outline",
     Default = true,
     Callback = function(value)
@@ -322,6 +323,10 @@ MainSection:Check({
         updateAll()
     end
 })
+
+-- PPHud Lib currently initializes checkboxes visually as off, so sync the intended defaults.
+FillCheck:Set(true)
+OutlineCheck:Set(true)
 
 -- Color presets
 local colors = {
@@ -466,7 +471,12 @@ UtilitySection:Button({
         OutlineColor = colors.White
         SelectedPlayer = "Everyone"
 
+        ESPCheck:Set(false)
+        TeamCheckBox:Set(false)
+        FillCheck:Set(true)
+        OutlineCheck:Set(true)
         clearHighlights()
+        PlayerDropdown:Select("Everyone")
         statusLabel:Set("Status: Settings reset")
     end
 })

@@ -178,17 +178,28 @@ local success, Library = pcall(function()
     local url = "https://raw.githubusercontent.com/Rain-Design/PPHUD/main/Library.lua"
     local source = game:HttpGet(url)
 
+    local function checkPatchStage(stageName)
+        local testChunk, testError = loadstring(source)
+        if not testChunk then
+            error("PPHud syntax failed after " .. stageName .. ": " .. tostring(testError))
+        end
+    end
+
+    checkPatchStage("download")
+
     -- Delta compatibility
     source = source:gsub(
         "if syn.protect_gui then",
         "if syn and syn.protect_gui then"
     )
+    checkPatchStage("Delta compatibility patch")
 
     -- Start window near screen center
     source = source:gsub(
         "Position = UDim2.new%(0, 600, 0, 270%)",
         "Position = UDim2.new(0.5, -300, 0.5, -200)"
     )
+    checkPatchStage("window position patch")
 
     -- Resize only from the bottom-right handle, with separate mouse/touch tracking.
     local resizeIconStart = source:find('Name = "ResizeIcon"', 1, true)
@@ -202,12 +213,14 @@ local success, Library = pcall(function()
     resizeButtonStart = source:find('Name = "ResizeButton"', resizeIconStart, true)
     buttonSizeStart = source:find("Size = UDim2.new(0, 10, 0, 10)", resizeButtonStart, true)
     source = source:sub(1, buttonSizeStart - 1) .. "Size = UDim2.new(0, 26, 0, 26)" .. source:sub(buttonSizeStart + #"Size = UDim2.new(0, 10, 0, 10)")
+    checkPatchStage("resize handle patch")
 
     local consoleStart = source:find('  local Console = Utilities:Create("Frame", {', 1, true)
     local bottomTextMarker = '  local bottomText = Window.Main.Bottom.BottomText'
     local bottomTextStart = source:find(bottomTextMarker, consoleStart or 1, true)
     assert(consoleStart and bottomTextStart, "PPHud console source changed")
     source = source:sub(1, consoleStart - 1) .. bottomTextMarker .. source:sub(bottomTextStart + #bottomTextMarker)
+    checkPatchStage("console frame removal")
 
     local consoleLogicStart = source:find('  bottomText.CloseConsole.MouseButton1Click:Connect(function()', 1, true)
     local protectMarker = '  if syn and syn.protect_gui then'
@@ -220,6 +233,7 @@ local success, Library = pcall(function()
 
 ]]
     source = source:sub(1, consoleLogicStart - 1) .. noConsoleLogic .. source:sub(protectStart)
+    checkPatchStage("console logic removal")
 
     -- Replace the library's mouse-only resize callback with a dedicated touch/mouse handle.
     local resizeStart = source:find("  ResizeButton.MouseButton1Down:Connect(function()", 1, true)
@@ -271,6 +285,7 @@ local success, Library = pcall(function()
 
 ]]
     source = source:sub(1, resizeStart - 1) .. resizeHandler .. source:sub(resizeEnd)
+    checkPatchStage("touch resize handler")
 
     -- Replace mouse-only dragging with bounded mouse and touch dragging.
     local startText = "  local dragging = false\n  local dragInput, mousePos, framePos"
@@ -323,6 +338,7 @@ local success, Library = pcall(function()
 
 ]]
     source = source:sub(1, first - 1) .. replacement .. source:sub(last)
+    checkPatchStage("touch drag handler")
 
     local chunk, compileError = loadstring(source)
     assert(chunk, "PPHud compilation failed: " .. tostring(compileError))

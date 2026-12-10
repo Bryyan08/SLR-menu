@@ -312,6 +312,17 @@ local success, Library = pcall(function()
         "if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then",
         1
     )
+    -- Ensure both title-bar layers can receive touch input on mobile.
+    dragSource = dragSource:gsub(
+        "  local dragInput, mousePos, framePos",
+        "  local dragInput, mousePos, framePos\\n  Window.Main.Topbar.Active = true\\n  TabContainer.Active = true",
+        1
+    )
+    dragSource = dragSource:gsub(
+        "Window.Main.Topbar.InputBegan:Connect(function(input)",
+        "Window.Main.Topbar.InputBegan:Connect(function(input)",
+        1
+    )
     assert(dragSource ~= before, "PPHud drag handler patch did not apply")
     source = source:sub(1, dragStart - 1) .. dragSource .. source:sub(dragEnd)
     checkPatchStage("touch drag handler")

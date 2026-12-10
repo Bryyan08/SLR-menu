@@ -313,7 +313,7 @@ local success, Library = pcall(function()
         1
     )
     -- Explicitly enable input on the window and title-bar layers for touch.
-    dragSource = "  Window.Main.Active = true\\n  Window.Main.Topbar.Active = true\\n  TabContainer.Active = true\\n" .. dragSource
+    dragSource = "  Window.Main.Active = true\n  Window.Main.Topbar.Active = true\n  TabContainer.Active = true\n" .. dragSource
     assert(dragSource ~= before, "PPHud drag handler patch did not apply")
     source = source:sub(1, dragStart - 1) .. dragSource .. source:sub(dragEnd)
     checkPatchStage("touch drag handler")

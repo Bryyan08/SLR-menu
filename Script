@@ -296,11 +296,11 @@ local success, Library = pcall(function()
     assert(first and last, "PPHud drag source changed; touch patch could not be applied")
 
     local replacement = [[
-  -- Drag only from the title bar. The resize corner is never a drag target.
+  -- Drag from unused title-bar space only. Tab buttons remain clickable.
   local dragging = false
   local dragInput, startPosition, framePosition
 
-  Window.Main.Topbar.InputBegan:Connect(function(input)
+  local function beginDrag(input)
       if input.UserInputType == Enum.UserInputType.MouseButton1
       or input.UserInputType == Enum.UserInputType.Touch then
           dragging = true
@@ -308,7 +308,13 @@ local success, Library = pcall(function()
           startPosition = input.Position
           framePosition = Window.Main.AbsolutePosition
       end
-  end)
+  end
+
+  -- The tab container covers the title bar, so listen on both layers.
+  Window.Main.Topbar.Active = true
+  TabContainer.Active = true
+  Window.Main.Topbar.InputBegan:Connect(beginDrag)
+  TabContainer.InputBegan:Connect(beginDrag)
 
   UserInputService.InputChanged:Connect(function(input)
       if not dragging then return end
@@ -336,7 +342,7 @@ local success, Library = pcall(function()
       end
   end)
 
-]]
+]]]]
     source = source:sub(1, first - 1) .. replacement .. source:sub(last)
     checkPatchStage("touch drag handler")
 

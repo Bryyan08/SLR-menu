@@ -1,0 +1,568 @@
+
+-- PPHud Player ESP | Delta iPad
+-- All players / individual player / customization / recovery
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+if _G.PPHudESP_Cleanup then
+    pcall(_G.PPHudESP_Cleanup)
+end
+
+local ESPEnabled = false
+local TeamCheck = false
+local FillEnabled = true
+local OutlineEnabled = true
+
+local FillColor = Color3.fromRGB(255, 70, 70)
+local OutlineColor = Color3.fromRGB(255, 255, 255)
+
+local FillTransparency = 0.5
+local OutlineTransparency = 0
+local SelectedPlayer = "Everyone"
+
+local Highlights = {}
+local Connections = {}
+local running = true
+
+local function removeHighlight(player)
+    if Highlights[player] then
+        pcall(function()
+            Highlights[player]:Destroy()
+        end)
+        Highlights[player] = nil
+    end
+end
+
+local function clearHighlights()
+    for player in pairs(Highlights) do
+        removeHighlight(player)
+    end
+end
+
+local function updateHighlight(player)
+    if player == LocalPlayer then
+        return
+    end
+
+    if not ESPEnabled then
+        removeHighlight(player)
+        return
+    end
+
+    if SelectedPlayer ~= "Everyone"
+        and player.Name ~= SelectedPlayer then
+        removeHighlight(player)
+        return
+    end
+
+    if TeamCheck and player.Team == LocalPlayer.Team then
+        removeHighlight(player)
+        return
+    end
+
+    local character = player.Character
+    if not character then
+        removeHighlight(player)
+        return
+    end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid or humanoid.Health <= 0 then
+        removeHighlight(player)
+        return
+    end
+
+    local highlight = Highlights[player]
+
+    if not highlight or highlight.Parent ~= character then
+        removeHighlight(player)
+
+        highlight = Instance.new("Highlight")
+        highlight.Name = "PPHud_PlayerESP"
+        highlight.Adornee = character
+        highlight.Parent = character
+
+        Highlights[player] = highlight
+    end
+
+    highlight.Enabled = true
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.FillColor = FillColor
+    highlight.OutlineColor = OutlineColor
+    highlight.FillTransparency = FillEnabled and FillTransparency or 1
+    highlight.OutlineTransparency = OutlineEnabled and OutlineTransparency or 1
+end
+
+local function updateAll()
+    for _, player in ipairs(Players:GetPlayers()) do
+        updateHighlight(player)
+    end
+end
+
+local function connectPlayer(player)
+    table.insert(Connections, player.CharacterAdded:Connect(function()
+        task.wait(0.5)
+        updateHighlight(player)
+    end))
+
+    table.insert(Connections, player.CharacterRemoving:Connect(function()
+        removeHighlight(player)
+    end))
+
+    table.insert(Connections, player:GetPropertyChangedSignal("Team"):Connect(function()
+        updateHighlight(player)
+    end))
+
+    if player.Character then
+        updateHighlight(player)
+    end
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+    connectPlayer(player)
+end
+
+table.insert(Connections, Players.PlayerAdded:Connect(function(player)
+    connectPlayer(player)
+    task.wait(0.2)
+
+    if PlayerDropdown then
+        local list = {"Everyone"}
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer then
+                table.insert(list, p.Name)
+            end
+        end
+        PlayerDropdown:Refresh(list)
+    end
+end))
+
+table.insert(Connections, Players.PlayerRemoving:Connect(function(player)
+    removeHighlight(player)
+
+    if SelectedPlayer == player.Name then
+        SelectedPlayer = "Everyone"
+    end
+
+    task.wait(0.1)
+
+    if PlayerDropdown then
+        local list = {"Everyone"}
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer then
+                table.insert(list, p.Name)
+            end
+        end
+        PlayerDropdown:Refresh(list)
+    end
+
+    updateAll()
+end))
+
+-- Update loop
+task.spawn(function()
+    while running do
+        if ESPEnabled then
+            updateAll()
+        end
+        task.wait(0.5)
+    end
+end)
+
+-- PPHud library loader
+local success, Library = pcall(function()
+    local url = "https://raw.githubusercontent.com/Rain-Design/PPHUD/main/Library.lua"
+    local source = game:HttpGet(url)
+
+    -- Delta compatibility
+    source = source:gsub(
+        "if syn.protect_gui then",
+        "if syn and syn.protect_gui then"
+    )
+
+    -- Start window near screen center
+    source = source:gsub(
+        "Position = UDim2.new%(0, 600, 0, 270%)",
+        "Position = UDim2.new(0.5, -300, 0.5, -200)"
+    )
+
+    -- Replace mouse-only dragging with mouse and touch dragging
+    local startText = "  local dragging = false\n  local dragInput, mousePos, framePos"
+    local endText = "  function WindowTable:Exit()"
+
+    local first = source:find(startText, 1, true)
+    local last = source:find(endText, first or 1, true)
+
+    if first and last then
+        local replacement = [[
+  local dragging = false
+  local dragInput, startPosition, framePosition
+
+  Window.Main.InputBegan:Connect(function(input)
+      if input.UserInputType == Enum.UserInputType.MouseButton1
+      or input.UserInputType == Enum.UserInputType.Touch then
+
+          dragging = true
+          dragInput = input
+          startPosition = input.Position
+          framePosition = Window.Main.Position
+
+          input.Changed:Connect(function()
+              if input.UserInputState == Enum.UserInputState.End then
+                  dragging = false
+              end
+          end)
+      end
+  end)
+
+  UserInputService.InputChanged:Connect(function(input)
+      if not dragging then return end
+
+      local validMouse = input.UserInputType == Enum.UserInputType.MouseMovement
+      local validTouch = input.UserInputType == Enum.UserInputType.Touch
+          and input == dragInput
+
+      if validMouse or validTouch then
+          local delta = input.Position - startPosition
+
+          Window.Main.Position = UDim2.new(
+              framePosition.X.Scale,
+              framePosition.X.Offset + delta.X,
+              framePosition.Y.Scale,
+              framePosition.Y.Offset + delta.Y
+          )
+      end
+  end)
+
+]]
+        source = source:sub(1, first - 1)
+            .. replacement
+            .. source:sub(last)
+    end
+
+    local chunk = loadstring(source)
+    assert(chunk, "PPHud compilation failed")
+    return chunk()
+end)
+
+if not success or not Library then
+    running = false
+    clearHighlights()
+    warn("PPHud failed: " .. tostring(Library))
+    return
+end
+
+-- Build PPHud
+local Window = Library:Window({
+    Text = "Player ESP | Delta"
+})
+
+local VisualTab = Window:Tab({
+    Text = "Visuals"
+})
+
+local PlayerTab = Window:Tab({
+    Text = "Players"
+})
+
+local MainSection = VisualTab:Section({
+    Text = "ESP Controls"
+})
+
+local AppearanceSection = VisualTab:Section({
+    Text = "ESP Appearance",
+    Side = "Right"
+})
+
+local PlayerSection = PlayerTab:Section({
+    Text = "Player Selection"
+})
+
+local UtilitySection = PlayerTab:Section({
+    Text = "Utilities",
+    Side = "Right"
+})
+
+-- Visual controls
+MainSection:Check({
+    Text = "Enable ESP",
+    Callback = function(value)
+        ESPEnabled = value
+        if value then
+            updateAll()
+        else
+            clearHighlights()
+        end
+    end
+})
+
+MainSection:Check({
+    Text = "Team Check",
+    Callback = function(value)
+        TeamCheck = value
+        updateAll()
+    end
+})
+
+MainSection:Check({
+    Text = "Show Fill",
+    Default = true,
+    Callback = function(value)
+        FillEnabled = value
+        updateAll()
+    end
+})
+
+MainSection:Check({
+    Text = "Show Outline",
+    Default = true,
+    Callback = function(value)
+        OutlineEnabled = value
+        updateAll()
+    end
+})
+
+-- Color presets
+local colors = {
+    Red = Color3.fromRGB(255, 70, 70),
+    Pink = Color3.fromRGB(255, 105, 180),
+    Purple = Color3.fromRGB(170, 85, 255),
+    Blue = Color3.fromRGB(60, 130, 255),
+    Cyan = Color3.fromRGB(0, 220, 220),
+    Green = Color3.fromRGB(60, 220, 100),
+    Yellow = Color3.fromRGB(255, 220, 50),
+    White = Color3.fromRGB(255, 255, 255),
+    Orange = Color3.fromRGB(255, 140, 40)
+}
+
+local colorNames = {
+    "Red", "Pink", "Purple", "Blue",
+    "Cyan", "Green", "Yellow", "White", "Orange"
+}
+
+AppearanceSection:Dropdown({
+    Text = "Fill Color",
+    List = colorNames,
+    Default = "Red",
+    Callback = function(value)
+        FillColor = colors[value] or FillColor
+        updateAll()
+    end
+})
+
+AppearanceSection:Dropdown({
+    Text = "Outline Color",
+    List = colorNames,
+    Default = "White",
+    Callback = function(value)
+        OutlineColor = colors[value] or OutlineColor
+        updateAll()
+    end
+})
+
+AppearanceSection:Dropdown({
+    Text = "Fill Transparency",
+    List = {"0%", "10%", "25%", "40%", "50%", "60%", "75%", "90%"},
+    Default = "50%",
+    Callback = function(value)
+        FillTransparency = tonumber(value:match("%d+")) / 100
+        updateAll()
+    end
+})
+
+AppearanceSection:Dropdown({
+    Text = "Outline Transparency",
+    List = {"0%", "10%", "25%", "50%", "75%", "90%"},
+    Default = "0%",
+    Callback = function(value)
+        OutlineTransparency = tonumber(value:match("%d+")) / 100
+        updateAll()
+    end
+})
+
+-- Player selection
+local function getPlayerList()
+    local list = {"Everyone"}
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            table.insert(list, player.Name)
+        end
+    end
+
+    return list
+end
+
+PlayerDropdown = PlayerSection:Dropdown({
+    Text = "Select Player",
+    List = getPlayerList(),
+    Default = "Everyone",
+    Callback = function(value)
+        SelectedPlayer = value
+        updateAll()
+    end
+})
+
+PlayerSection:Button({
+    Text = "Refresh Player List",
+    Callback = function()
+        PlayerDropdown:Refresh(getPlayerList())
+    end
+})
+
+PlayerSection:Button({
+    Text = "Highlight Everyone",
+    Callback = function()
+        SelectedPlayer = "Everyone"
+        PlayerDropdown:Select("Everyone")
+        updateAll()
+    end
+})
+
+PlayerSection:Button({
+    Text = "Clear Selected Highlight",
+    Callback = function()
+        if SelectedPlayer ~= "Everyone" then
+            local player = Players:FindFirstChild(SelectedPlayer)
+            if player then
+                removeHighlight(player)
+            end
+        end
+    end
+})
+
+-- Utility controls
+local statusLabel = UtilitySection:Label({
+    Text = "Status: Ready"
+})
+
+UtilitySection:Button({
+    Text = "Refresh All Highlights",
+    Callback = function()
+        updateAll()
+        statusLabel:Set("Status: Refreshed")
+    end
+})
+
+UtilitySection:Button({
+    Text = "Remove All Highlights",
+    Callback = function()
+        clearHighlights()
+        statusLabel:Set("Status: Highlights removed")
+    end
+})
+
+UtilitySection:Button({
+    Text = "Reset ESP Settings",
+    Callback = function()
+        ESPEnabled = false
+        TeamCheck = false
+        FillEnabled = true
+        OutlineEnabled = true
+        FillTransparency = 0.5
+        OutlineTransparency = 0
+        FillColor = colors.Red
+        OutlineColor = colors.White
+        SelectedPlayer = "Everyone"
+
+        clearHighlights()
+        statusLabel:Set("Status: Settings reset")
+    end
+})
+
+-- Separate recovery button
+local RecoveryGui = Instance.new("ScreenGui")
+RecoveryGui.Name = "PPHudRecovery"
+RecoveryGui.ResetOnSpawn = false
+RecoveryGui.DisplayOrder = 999999
+RecoveryGui.Parent = game:GetService("CoreGui")
+
+local RecoveryButton = Instance.new("TextButton")
+RecoveryButton.Name = "RecoveryButton"
+RecoveryButton.Size = UDim2.fromOffset(115, 38)
+RecoveryButton.Position = UDim2.new(0, 12, 0.5, 0)
+RecoveryButton.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
+RecoveryButton.TextColor3 = Color3.new(1, 1, 1)
+RecoveryButton.Text = "OPEN HUB"
+RecoveryButton.TextSize = 14
+RecoveryButton.Font = Enum.Font.GothamBold
+RecoveryButton.Active = true
+RecoveryButton.Parent = RecoveryGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 8)
+corner.Parent = RecoveryButton
+
+RecoveryButton.Activated:Connect(function()
+    Window:Toggle()
+
+    if RecoveryButton.Text == "OPEN HUB" then
+        RecoveryButton.Text = "HIDE HUB"
+    else
+        RecoveryButton.Text = "OPEN HUB"
+    end
+end)
+
+-- Touch dragging for recovery button
+local moving = false
+local moveInput
+local moveStart
+local buttonStart
+
+RecoveryButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        moving = true
+        moveInput = input
+        moveStart = input.Position
+        buttonStart = RecoveryButton.Position
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if moving and (
+        input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseMovement
+    ) then
+        local delta = input.Position - moveStart
+        RecoveryButton.Position = UDim2.new(
+            buttonStart.X.Scale,
+            buttonStart.X.Offset + delta.X,
+            buttonStart.Y.Scale,
+            buttonStart.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input == moveInput
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        moving = false
+    end
+end)
+
+-- Cleanup
+_G.PPHudESP_Cleanup = function()
+    running = false
+    clearHighlights()
+
+    for _, connection in ipairs(Connections) do
+        pcall(function()
+            connection:Disconnect()
+        end)
+    end
+
+    pcall(function()
+        RecoveryGui:Destroy()
+    end)
+
+    pcall(function()
+        Window:Exit()
+    end)
+end
+
+VisualTab:Select()
+
+print("PPHud Player ESP loaded successfully")

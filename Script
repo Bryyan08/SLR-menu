@@ -289,7 +289,7 @@ local success, Library = pcall(function()
 
     -- Patch the library's original drag handler in place. This avoids replacing
     -- a large source region and keeps the resize handler independent.
-    local startText = "  local dragging = false\\n  local dragInput, mousePos, framePos"
+    local startText = "  local dragging = false\n  local dragInput, mousePos, framePos"
     local endText = "  function WindowTable:Exit()"
     local dragStart = source:find(startText, 1, true)
     local dragEnd = source:find(endText, dragStart or 1, true)

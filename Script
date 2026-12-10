@@ -261,7 +261,6 @@ local function setMinimized(state)
     MainFrame.Visible = not state
     Topbar.Size = state and UDim2.new(normalTopbarSize.X.Scale, normalTopbarSize.X.Offset, 0, 26) or normalTopbarSize
     MinimizeButton.Text = state and "+" or "−"
-    RecoveryButton.Text = state and "OPEN HUB" or "HIDE HUB"
 end
 table.insert(Connections, MinimizeButton.Activated:Connect(function() setMinimized(not minimized) end))
 local ResizeHandle = Instance.new("TextButton")
@@ -506,7 +505,7 @@ local corner = Instance.new("UICorner")
 corner.CornerRadius = UDim.new(0, 8)
 corner.Parent = RecoveryButton
 
-table.insert(Connections, RecoveryButton.Activated:Connect(function() setMinimized(not minimized) end))
+table.insert(Connections, RecoveryButton.Activated:Connect(function() setMinimized(not minimized) RecoveryButton.Text = minimized and "OPEN HUB" or "HIDE HUB" end))
 
 local function shutdown()
     if not running then return end

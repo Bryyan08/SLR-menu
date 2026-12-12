@@ -1,4 +1,11 @@
-local UILib = loadstring(game:HttpGet('https://raw.githubusercontent.com/StepBroFurious/Script/main/HydraHubUi.lua'))()
+local URL = 'https://raw.githubusercontent.com/StepBroFurious/Script/main/HydraHubUi.lua'
+local okGet, src = pcall(game.HttpGet, game, URL)
+if not okGet then warn("[xan] HttpGet failed:", src) return end
+local fn, cerr = loadstring(src)
+if not fn then warn("[xan] Library did not compile:", cerr) return end
+local okLib, UILib = pcall(fn)
+if not okLib or not UILib then warn("[xan] Library did not return a UI table:", UILib) return end
+print("[xan] Library loaded")
 
 -- ===== SERVICES =====
 local Players = game:GetService("Players")
@@ -27,10 +34,82 @@ local settings = {
     },
 }
 
+local removeESP = function() end
+
 local function num(v, fallback)
     return tonumber(v) or fallback
 end
 
+local okMenu, menuErr = pcall(function()
+-- ===== MENU (built first so the panel shows even if a feature errors) =====
+local Window = UILib.new("xan", LocalPlayer.UserId, "Buyer")
+local Category = Window:Category("Main", "http://www.roblox.com/asset/?id=8395621517")
+
+local AimTab = Category:Button("Aiming", "http://www.roblox.com/asset/?id=8395747586")
+local VisTab = Category:Button("Visuals", "http://www.roblox.com/asset/?id=8395747586")
+
+-- Aim Assist
+local Aim = AimTab:Section("Aim Assist", "Left")
+Aim:Toggle({Title = "Enabled", Description = "", Default = false},
+    function(v) settings.aim.enabled = v end)
+Aim:Slider({Title = "Smoothing", Description = "", Default = 0, Min = 0, Max = 30},
+    function(v) settings.aim.smoothing = num(v, 0) end)
+Aim:Slider({Title = "FOV Radius", Description = "", Default = 120, Min = 20, Max = 400},
+    function(v) settings.aim.fovRadius = num(v, 120) end)
+Aim:Slider({Title = "Max Distance", Description = "", Default = 500, Min = 50, Max = 2000},
+    function(v) settings.aim.maxDistance = num(v, 500) end)
+Aim:Toggle({Title = "Show FOV Circle", Description = "", Default = true},
+    function(v) settings.aim.showFov = v end)
+Aim:Toggle({Title = "Team Check", Description = "", Default = true},
+    function(v) settings.aim.teamCheck = v end)
+Aim:Toggle({Title = "Wall Check", Description = "", Default = true},
+    function(v) settings.aim.wallCheck = v end)
+
+local Parts = AimTab:Section("Aim Parts", "Right")
+Parts:Toggle({Title = "Head", Description = "", Default = true},
+    function(v) settings.aim.parts.Head = v end)
+Parts:Toggle({Title = "Torso", Description = "", Default = false},
+    function(v) settings.aim.parts.Torso = v end)
+Parts:Toggle({Title = "HumanoidRootPart", Description = "", Default = false},
+    function(v) settings.aim.parts.HumanoidRootPart = v end)
+
+local Silent = AimTab:Section("Silent Aimbot", "Right")
+Silent:Toggle({Title = "Enabled", Description = "", Default = false},
+    function(v) settings.silent.enabled = v end)
+Silent:Toggle({Title = "Wall Check", Description = "", Default = true},
+    function(v) settings.silent.wallCheck = v end)
+Silent:Slider({Title = "Hit Chance", Description = "", Default = 100, Min = 0, Max = 100},
+    function(v) settings.silent.hitChance = num(v, 100) end)
+
+-- Wallhacks
+local Wall = VisTab:Section("Wallhacks", "Left")
+Wall:Toggle({Title = "Enabled", Description = "", Default = false}, function(v)
+    settings.esp.enabled = v
+    if not v then
+        for _, p in ipairs(Players:GetPlayers()) do removeESP(p) end
+    end
+end)
+Wall:Toggle({Title = "Show Names", Description = "", Default = true},
+    function(v) settings.esp.showNames = v end)
+Wall:Toggle({Title = "Show Distance", Description = "", Default = true},
+    function(v) settings.esp.showDistance = v end)
+Wall:Toggle({Title = "Team Colors", Description = "", Default = false},
+    function(v) settings.esp.useTeamColor = v end)
+Wall:Slider({Title = "Max Distance", Description = "", Default = 5000, Min = 100, Max = 10000},
+    function(v) settings.esp.maxDistance = num(v, 5000) end)
+
+local Colors = VisTab:Section("Colors", "Right")
+Colors:ColorPicker({Title = "Fill Color", Description = "", Default = Color3.fromRGB(255, 60, 60)},
+    function(c) settings.esp.fillColor = c end)
+Colors:ColorPicker({Title = "Outline Color", Description = "", Default = Color3.fromRGB(255, 255, 255)},
+    function(c) settings.esp.outlineColor = c end)
+Colors:Slider({Title = "Fill Transparency", Description = "", Default = 60, Min = 0, Max = 100},
+    function(v) settings.esp.fillTransparency = num(v, 60) / 100 end)
+
+end)
+if not okMenu then warn('[xan] Menu error:', menuErr) else print('[xan] Menu built') end
+
+local okFeat, featErr = pcall(function()
 -- ===== HELPERS =====
 local function isEnemy(player)
     if player == LocalPlayer then return false end
@@ -135,7 +214,7 @@ end
 -- ===== ESP =====
 local highlights, labels = {}, {}
 
-local function removeESP(player)
+removeESP = function(player)
     if highlights[player] then highlights[player]:Destroy() highlights[player] = nil end
     if labels[player] then labels[player].bb:Destroy() labels[player] = nil end
 end
@@ -206,67 +285,5 @@ RunService.Heartbeat:Connect(function()
 end)
 Players.PlayerRemoving:Connect(removeESP)
 
--- ===== MENU =====
-local Window = UILib.new("xan", LocalPlayer.UserId, "Buyer")
-local Category = Window:Category("Main", "http://www.roblox.com/asset/?id=8395621517")
-
-local AimTab = Category:Button("Aiming", "http://www.roblox.com/asset/?id=8395747586")
-local VisTab = Category:Button("Visuals", "http://www.roblox.com/asset/?id=8395747586")
-
--- Aim Assist
-local Aim = AimTab:Section("Aim Assist", "Left")
-Aim:Toggle({Title = "Enabled", Description = "", Default = false},
-    function(v) settings.aim.enabled = v end)
-Aim:Slider({Title = "Smoothing", Description = "", Default = 0, Min = 0, Max = 30},
-    function(v) settings.aim.smoothing = num(v, 0) end)
-Aim:Slider({Title = "FOV Radius", Description = "", Default = 120, Min = 20, Max = 400},
-    function(v) settings.aim.fovRadius = num(v, 120) end)
-Aim:Slider({Title = "Max Distance", Description = "", Default = 500, Min = 50, Max = 2000},
-    function(v) settings.aim.maxDistance = num(v, 500) end)
-Aim:Toggle({Title = "Show FOV Circle", Description = "", Default = true},
-    function(v) settings.aim.showFov = v end)
-Aim:Toggle({Title = "Team Check", Description = "", Default = true},
-    function(v) settings.aim.teamCheck = v end)
-Aim:Toggle({Title = "Wall Check", Description = "", Default = true},
-    function(v) settings.aim.wallCheck = v end)
-
-local Parts = AimTab:Section("Aim Parts", "Right")
-Parts:Toggle({Title = "Head", Description = "", Default = true},
-    function(v) settings.aim.parts.Head = v end)
-Parts:Toggle({Title = "Torso", Description = "", Default = false},
-    function(v) settings.aim.parts.Torso = v end)
-Parts:Toggle({Title = "HumanoidRootPart", Description = "", Default = false},
-    function(v) settings.aim.parts.HumanoidRootPart = v end)
-
-local Silent = AimTab:Section("Silent Aimbot", "Right")
-Silent:Toggle({Title = "Enabled", Description = "", Default = false},
-    function(v) settings.silent.enabled = v end)
-Silent:Toggle({Title = "Wall Check", Description = "", Default = true},
-    function(v) settings.silent.wallCheck = v end)
-Silent:Slider({Title = "Hit Chance", Description = "", Default = 100, Min = 0, Max = 100},
-    function(v) settings.silent.hitChance = num(v, 100) end)
-
--- Wallhacks
-local Wall = VisTab:Section("Wallhacks", "Left")
-Wall:Toggle({Title = "Enabled", Description = "", Default = false}, function(v)
-    settings.esp.enabled = v
-    if not v then
-        for _, p in ipairs(Players:GetPlayers()) do removeESP(p) end
-    end
 end)
-Wall:Toggle({Title = "Show Names", Description = "", Default = true},
-    function(v) settings.esp.showNames = v end)
-Wall:Toggle({Title = "Show Distance", Description = "", Default = true},
-    function(v) settings.esp.showDistance = v end)
-Wall:Toggle({Title = "Team Colors", Description = "", Default = false},
-    function(v) settings.esp.useTeamColor = v end)
-Wall:Slider({Title = "Max Distance", Description = "", Default = 5000, Min = 100, Max = 10000},
-    function(v) settings.esp.maxDistance = num(v, 5000) end)
-
-local Colors = VisTab:Section("Colors", "Right")
-Colors:ColorPicker({Title = "Fill Color", Description = "", Default = Color3.fromRGB(255, 60, 60)},
-    function(c) settings.esp.fillColor = c end)
-Colors:ColorPicker({Title = "Outline Color", Description = "", Default = Color3.fromRGB(255, 255, 255)},
-    function(c) settings.esp.outlineColor = c end)
-Colors:Slider({Title = "Fill Transparency", Description = "", Default = 60, Min = 0, Max = 100},
-    function(v) settings.esp.fillTransparency = num(v, 60) / 100 end)
+if not okFeat then warn('[xan] Feature error:', featErr) end

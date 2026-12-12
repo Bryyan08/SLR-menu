@@ -5598,7 +5598,7 @@ end
 
 local okMenu, menuErr = pcall(function()
 -- ===== MENU (built first so the panel shows even if a feature errors) =====
-local Window = UILib.new("indica", LocalPlayer.UserId, "Buyer")
+local Window = UILib.new("xan", LocalPlayer.UserId, "Buyer")
 
 -- ===== MOBILE: fit the window to the screen and add an open/close button =====
 do

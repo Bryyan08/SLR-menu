@@ -137,19 +137,66 @@ local okMenu, menuErr = pcall(function()
     })
 
     -- Silent Aim
-    AimTab:CreateSection({ name = "Silent Aim" })
-    AimTab:CreateToggle({
-        name = "Silent Aim Enabled",
-        callback = function(v) settings.silent.enabled = v end,
-    })
-    AimTab:CreateToggle({
-        name = "Silent Aim Wall Check", value = true,
-        callback = function(v) settings.silent.wallCheck = v end,
-    })
-    AimTab:CreateSlider({
-        name = "Silent Aim Hit Chance", range = { 0, 100 }, increment = 1, value = 100, suffix = "%",
-        callback = function(v) settings.silent.hitChance = num(v, 100) end,
-    })
+  -- ===== SILENT AIM (fixed) =====
+if hookmetamethod and getnamecallmethod and newcclosure then
+
+    -- Cache the target once per frame. Previously this ran on every Raycast,
+    -- which caused frame drops (camera stutter) and likely tripped timing AC.
+    local silentTarget = nil
+    RunService.RenderStepped:Connect(function()
+        if settings.silent.enabled then
+            local ok, t = pcall(getBestTarget, { Head = true },
+                settings.aim.fovRadius, settings.aim.maxDistance,
+                settings.silent.wallCheck)
+            silentTarget = ok and t or nil
+        else
+            silentTarget = nil
+        end
+    end)
+
+    local oldNamecall
+    oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+        -- Fast pass-through for anything that isn't Workspace:Raycast,
+        -- or while we have no valid target.
+        if self ~= Workspace or getnamecallmethod() ~= "Raycast" or not silentTarget then
+            return oldNamecall(self, ...)
+        end
+
+        local args = { ... }
+        local origin, direction = args[1], args[2]
+        if typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" then
+            return oldNamecall(self, ...)
+        end
+
+        -- Hit-chance gate (0% => never redirect, 100% => always)
+        if settings.silent.hitChance < 100
+            and math.random(100) > settings.silent.hitChance then
+            return oldNamecall(self, ...)
+        end
+
+        -- FIX #1 — skip camera controller raycasts.
+        -- These originate from the camera position; redirecting them froze
+        -- the camera because the controller thought the enemy direction was
+        -- an obstruction.
+        local cam = Workspace.CurrentCamera
+        if cam and (origin - cam.CFrame.Position).Magnitude < 3 then
+            return oldNamecall(self, ...)
+        end
+
+        -- FIX #2 — only touch raycasts that plausibly come from the player's
+        -- weapon (near the character). Everything else (world checks, AC
+        -- probes, hitbox verification, etc.) passes through untouched.
+        local char = LocalPlayer.Character
+        local head = char and char:FindFirstChild("Head")
+        if not head or (origin - head.Position).Magnitude > 25 then
+            return oldNamecall(self, ...)
+        end
+
+        -- Redirect the shot to the cached target head position
+        args[2] = silentTarget.Position - origin
+        return oldNamecall(self, table.unpack(args))
+    end))
+end
 
     -- ESP
     VisTab:CreateSection({ name = "ESP" })

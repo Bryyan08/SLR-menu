@@ -1,96 +1,423 @@
--- Player Highlights ESP — Bracket-V2 UI + Heartbeat re-apply
-local Library = loadstring([====[loadstring(game:HttpGet('https://raw.githubusercontent.com/drillygzzly/Roblox-UI-Libs/main/Yun%20V2%20Lib/Yun%20V2%20Lib%20Source.lua'))()
-
-local Library = initLibrary()
-local Window = Library:Load({name = "xan", sizeX = 425, sizeY = 512, color = Color3.fromRGB(255, 255, 255)})
-
-local Tab = Window:Tab("Aiming")
-local Tab2 = Window:Tab("Visuals")
-
-local Aimingsec1 = Tab:Section{name = "Aim Assist", column = 1}
-local Aimingsec2 = Tab:Section{name = "Silent Aimbot", column = 2}
-local Visualssec1 = Tab2:Section{name = "Wallhacks", column = 1}
-
-    Aimingsec1:Toggle {
-    Name = "Enabled",
-    flag = "ooolol", 
-    callback = function(bool)
-
-    end
-}
-
-    Aimingsec1:Slider {
-    Name = "Smoothing",
-    Default = 0,
-    Min = 0,
-    Max = 30,
-    Decimals = 1,
-    Flag = "moooooo",
-    callback = function(bool)
-
-    end
-}
-Aimingsec1:dropdown {
-    name = "Aim",
-    content = {"Head", "Torso", "HumanoidRootPart", "Right Arm", "Left Arm"},
-    multichoice = true, -- true is multi dropdown false is regular dropdown
-    callback = function(bool) --
-
-
-    end}
-       Aimingsec2:Toggle {
-    Name = "Enabled",
-    flag = "ooolol", 
-    callback = function(bool)
-
-    end
-}
-       Visualssec1:Toggle {
-    Name = "Enabled",
-    flag = "ooolol", 
-    callback = function(bool)
-
-    end
-}
-]====])()
+-- ============================================================
+-- Player Highlights ESP — Bracket-style native UI (no HTTP)
+-- ============================================================
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
--- ============================================================
--- UI
--- ============================================================
-local Window = Library:CreateWindow("Player Highlights")
-local Tab = Window:CreateTab("ESP")
-local Group = Tab:CreateGroupbox("Highlights", "Left")
+-- Palette
+local C = {
+    Bg          = Color3.fromRGB(22, 22, 28),
+    TitleBar    = Color3.fromRGB(30, 30, 38),
+    TabBar      = Color3.fromRGB(26, 26, 33),
+    TabActive   = Color3.fromRGB(40, 40, 52),
+    Element     = Color3.fromRGB(40, 40, 50),
+    Groupbox    = Color3.fromRGB(32, 32, 40),
+    Accent      = Color3.fromRGB(138, 100, 255),
+    Text        = Color3.fromRGB(240, 240, 248),
+    SubText     = Color3.fromRGB(140, 140, 155),
+    Close       = Color3.fromRGB(220, 70, 70),
+    Outline     = Color3.fromRGB(48, 48, 58),
+}
+
+local function new(cls, props, parent)
+    local inst = Instance.new(cls)
+    for k, v in pairs(props or {}) do inst[k] = v end
+    if parent then inst.Parent = parent end
+    return inst
+end
+
+local function corner(parent, r)
+    new("UICorner", {CornerRadius = UDim.new(0, r or 6), Parent = parent})
+end
+
+local function stroke(parent)
+    new("UIStroke", {Color = C.Outline, Thickness = 1, Parent = parent})
+end
 
 -- ============================================================
--- ESP STATE
+-- ROOT WINDOW
+-- ============================================================
+local gui = new("ScreenGui", {
+    Name = "BracketESP",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    Parent = LocalPlayer:WaitForChild("PlayerGui"),
+})
+
+local window = new("Frame", {
+    Size = UDim2.new(0, 500, 0, 400),
+    Position = UDim2.new(0.5, -250, 0.5, -200),
+    BackgroundColor3 = C.Bg,
+    BorderSizePixel = 0,
+    Active = true,
+    ClipsDescendants = true,
+}, gui)
+corner(window, 10)
+stroke(window)
+
+-- Title bar
+local titleBar = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 32),
+    BackgroundColor3 = C.TitleBar,
+    BorderSizePixel = 0,
+}, window)
+
+new("TextLabel", {
+    Size = UDim2.new(1, -80, 1, 0),
+    Position = UDim2.new(0, 14, 0, 0),
+    BackgroundTransparency = 1,
+    Text = "Player Highlights  ·  Bracket",
+    TextColor3 = C.Text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 13,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, titleBar)
+
+local closeBtn = new("TextButton", {
+    Size = UDim2.new(0, 26, 0, 22),
+    Position = UDim2.new(1, -34, 0.5, -11),
+    BackgroundColor3 = C.Close,
+    Text = "×",
+    TextColor3 = C.Text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 16,
+    AutoButtonColor = false,
+}, titleBar)
+corner(closeBtn, 6)
+closeBtn.MouseButton1Click:Connect(function() gui:Destroy() end)
+
+-- Drag
+local dragging, dragStart, startPos
+titleBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = window.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local d = input.Position - dragStart
+        window.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+-- Tab bar
+local tabBar = new("Frame", {
+    Size = UDim2.new(1, -20, 0, 30),
+    Position = UDim2.new(0, 10, 0, 38),
+    BackgroundColor3 = C.TabBar,
+}, window)
+corner(tabBar, 6)
+new("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    Padding = UDim.new(0, 4),
+    VerticalAlignment = Enum.VerticalAlignment.Center,
+    Parent = tabBar,
+})
+new("UIPadding", {PaddingLeft = UDim.new(0, 6), Parent = tabBar})
+
+-- Content
+local content = new("Frame", {
+    Size = UDim2.new(1, -20, 1, -78),
+    Position = UDim2.new(0, 10, 0, 72),
+    BackgroundTransparency = 1,
+}, window)
+
+-- Tabs
+local tabs = {}
+local function createTab(name)
+    local btn = new("TextButton", {
+        Size = UDim2.new(0, 100, 1, -8),
+        BackgroundColor3 = C.TabBar,
+        Text = name,
+        TextColor3 = C.SubText,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        AutoButtonColor = false,
+    }, tabBar)
+    corner(btn, 5)
+
+    local frame = new("Frame", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Visible = false,
+    }, content)
+
+    local tab = {button = btn, frame = frame}
+    table.insert(tabs, tab)
+
+    btn.MouseButton1Click:Connect(function()
+        for _, t in ipairs(tabs) do
+            t.frame.Visible = (t == tab)
+            t.button.TextColor3 = (t == tab) and C.Text or C.SubText
+            TweenService:Create(t.button, TweenInfo.new(0.15), {
+                BackgroundColor3 = (t == tab) and C.TabActive or C.TabBar
+            }):Play()
+        end
+    end)
+
+    return tab
+end
+
+-- Groupbox
+local function createGroupbox(tab, name, side)
+    local gb = new("Frame", {
+        Size = UDim2.new(0.5, -6, 1, 0),
+        Position = side == "Left" and UDim2.new(0, 0, 0, 0) or UDim2.new(0.5, 6, 0, 0),
+        BackgroundColor3 = C.Groupbox,
+        BorderSizePixel = 0,
+    }, tab.frame)
+    corner(gb, 8)
+    stroke(gb)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 26),
+        BackgroundTransparency = 1,
+        Text = "  " .. name,
+        TextColor3 = C.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, gb)
+
+    local body = new("Frame", {
+        Size = UDim2.new(1, -12, 1, -32),
+        Position = UDim2.new(0, 6, 0, 30),
+        BackgroundTransparency = 1,
+    }, gb)
+
+    new("UIListLayout", {Padding = UDim.new(0, 8), Parent = body})
+
+    return body
+end
+
+-- Toggle widget
+local function createToggle(parent, title, default, callback)
+    local row = new("Frame", {Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1}, parent)
+    new("TextLabel", {
+        Size = UDim2.new(1, -50, 1, 0),
+        BackgroundTransparency = 1,
+        Text = title,
+        TextColor3 = C.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, row)
+
+    local sw = new("Frame", {
+        Size = UDim2.new(0, 32, 0, 18),
+        Position = UDim2.new(1, -32, 0.5, -9),
+        BackgroundColor3 = C.Element,
+    }, row)
+    corner(sw, 9)
+
+    local knob = new("Frame", {
+        Size = UDim2.new(0, 14, 0, 14),
+        Position = UDim2.new(0, 2, 0.5, -7),
+        BackgroundColor3 = C.Text,
+    }, sw)
+    corner(knob, 7)
+
+    local state = default or false
+    local function refresh()
+        TweenService:Create(sw, TweenInfo.new(0.15), {BackgroundColor3 = state and C.Accent or C.Element}):Play()
+        TweenService:Create(knob, TweenInfo.new(0.15), {
+            Position = state and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)
+        }):Play()
+    end
+    refresh()
+
+    local click = new("TextButton", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "",
+    }, row)
+    click.MouseButton1Click:Connect(function()
+        state = not state
+        refresh()
+        if callback then callback(state) end
+    end)
+
+    return row
+end
+
+-- Slider widget
+local function createSlider(parent, title, minV, maxV, default, callback)
+    local row = new("Frame", {Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1}, parent)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -40, 0, 16),
+        BackgroundTransparency = 1,
+        Text = title,
+        TextColor3 = C.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, row)
+
+    local valLabel = new("TextLabel", {
+        Size = UDim2.new(0, 40, 0, 16),
+        Position = UDim2.new(1, -40, 0, 0),
+        BackgroundTransparency = 1,
+        Text = tostring(default),
+        TextColor3 = C.SubText,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Right,
+    }, row)
+
+    local track = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 6),
+        Position = UDim2.new(0, 0, 0, 24),
+        BackgroundColor3 = C.Element,
+    }, row)
+    corner(track, 3)
+
+    local fill = new("Frame", {
+        Size = UDim2.new(0, 0, 1, 0),
+        BackgroundColor3 = C.Accent,
+        BorderSizePixel = 0,
+    }, track)
+    corner(fill, 3)
+
+    local knob = new("Frame", {
+        Size = UDim2.new(0, 12, 0, 12),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0, 0, 0.5, 0),
+        BackgroundColor3 = C.Text,
+    }, track)
+    corner(knob, 6)
+
+    local value = default
+    local function setFromX(x)
+        local rel = math.clamp((x - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+        value = math.floor((minV + (maxV - minV) * rel) + 0.5)
+        fill.Size = UDim2.new(rel, 0, 1, 0)
+        knob.Position = UDim2.new(rel, 0, 0.5, 0)
+        valLabel.Text = tostring(value)
+        if callback then callback(value) end
+    end
+
+    local initRel = (default - minV) / (maxV - minV)
+    fill.Size = UDim2.new(initRel, 0, 1, 0)
+    knob.Position = UDim2.new(initRel, 0, 0.5, 0)
+
+    local dragging = false
+    track.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            setFromX(input.Position.X)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            setFromX(input.Position.X)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+            dragging = false
+        end
+    end)
+
+    return row
+end
+
+-- Color picker widget (swatch row + preview)
+local function createColorPicker(parent, title, default, callback)
+    local row = new("Frame", {Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1}, parent)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -30, 0, 16),
+        BackgroundTransparency = 1,
+        Text = title,
+        TextColor3 = C.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, row)
+
+    local preview = new("Frame", {
+        Size = UDim2.new(0, 20, 0, 20),
+        Position = UDim2.new(1, -20, 0, 0),
+        BackgroundColor3 = default,
+    }, row)
+    corner(preview, 4)
+    stroke(preview)
+
+    local swatchRow = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 20),
+        Position = UDim2.new(0, 0, 0, 22),
+        BackgroundTransparency = 1,
+    }, row)
+    new("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        Padding = UDim.new(0, 3),
+        Parent = swatchRow,
+    })
+
+    local presets = {
+        Color3.fromRGB(255, 60, 60),
+        Color3.fromRGB(255, 140, 60),
+        Color3.fromRGB(255, 220, 60),
+        Color3.fromRGB(60, 220, 120),
+        Color3.fromRGB(60, 180, 255),
+        Color3.fromRGB(140, 100, 255),
+        Color3.fromRGB(255, 100, 200),
+        Color3.fromRGB(240, 240, 240),
+    }
+
+    for _, c in ipairs(presets) do
+        local sw = new("TextButton", {
+            Size = UDim2.new(0, 18, 0, 18),
+            BackgroundColor3 = c,
+            Text = "",
+            AutoButtonColor = false,
+        }, swatchRow)
+        corner(sw, 4)
+        sw.MouseButton1Click:Connect(function()
+            preview.BackgroundColor3 = c
+            if callback then callback(c) end
+        end)
+    end
+
+    return row
+end
+
+-- ============================================================
+-- ESP LOGIC
 -- ============================================================
 local ActiveHighlights = {}
 local espEnabled = false
-local fillColor = Color3.fromRGB(255, 0, 0)
+local fillColor = Color3.fromRGB(255, 60, 60)
 local fillTransparency = 0.4
 
 local function CreateHighlight(player)
     if player == LocalPlayer then return end
     if ActiveHighlights[player] and ActiveHighlights[player].Parent then return end
+    local char = player.Character
+    if not char or not char.Parent then return end
 
-    local character = player.Character
-    if not character or not character.Parent then return end
-
-    local highlight = Instance.new("Highlight")
-    highlight.Name = "ESP_" .. player.Name
-    highlight.FillColor = fillColor
-    highlight.FillTransparency = fillTransparency
-    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-    highlight.OutlineTransparency = 0
-    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    highlight.Adornee = character
-    highlight.Parent = character
-
-    ActiveHighlights[player] = highlight
+    local hl = Instance.new("Highlight")
+    hl.Name = "ESP_" .. player.Name
+    hl.FillColor = fillColor
+    hl.FillTransparency = fillTransparency
+    hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+    hl.OutlineTransparency = 0
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Adornee = char
+    hl.Parent = char
+    ActiveHighlights[player] = hl
 end
 
 local function RemoveHighlight(player)
@@ -107,12 +434,11 @@ local function ClearAll()
     ActiveHighlights = {}
 end
 
--- Re-apply loop — survives respawns and game-side deletion
 RunService.Heartbeat:Connect(function()
     if not espEnabled then return end
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer and player.Character then
-            CreateHighlight(player)
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            CreateHighlight(p)
         end
     end
 end)
@@ -120,36 +446,45 @@ end)
 Players.PlayerRemoving:Connect(RemoveHighlight)
 
 -- ============================================================
--- UI CONTROLS
+-- BUILD TABS + CONTROLS
 -- ============================================================
+local espTab = createTab("ESP")
+local settingsTab = createTab("Settings")
 
-Group:CreateToggle("Enable Player Highlights (ESP)", function(state)
+local espLeft = createGroupbox(espTab, "Player ESP", "Left")
+local espRight = createGroupbox(espTab, "Appearance", "Right")
+
+createToggle(espLeft, "Enable Player Highlights", false, function(state)
     espEnabled = state
     if state then
-        for _, player in ipairs(Players:GetPlayers()) do
-            if player ~= LocalPlayer then
-                CreateHighlight(player)
-            end
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer then CreateHighlight(p) end
         end
     else
         ClearAll()
     end
 end)
 
-Group:CreateSlider("Fill Transparency", 0, 100, 40, function(value)
-    fillTransparency = value / 100
+createSlider(espLeft, "Fill Transparency", 0, 100, 40, function(v)
+    fillTransparency = v / 100
     for _, hl in pairs(ActiveHighlights) do
-        if hl and hl.Parent then
-            hl.FillTransparency = fillTransparency
-        end
+        if hl and hl.Parent then hl.FillTransparency = fillTransparency end
     end
 end)
 
-Group:CreateColorPicker("Fill Color", Color3.fromRGB(255, 0, 0), function(color)
-    fillColor = color
+createColorPicker(espRight, "Fill Color", fillColor, function(c)
+    fillColor = c
     for _, hl in pairs(ActiveHighlights) do
-        if hl and hl.Parent then
-            hl.FillColor = fillColor
-        end
+        if hl and hl.Parent then hl.FillColor = fillColor end
     end
 end)
+
+local infoLeft = createGroupbox(settingsTab, "About", "Left")
+createToggle(infoLeft, "Reserved", false, function() end)
+
+-- Activate first tab
+for _, t in ipairs(tabs) do
+    t.frame.Visible = (t == tabs[1])
+    t.button.TextColor3 = (t == tabs[1]) and C.Text or C.SubText
+    t.button.BackgroundColor3 = (t == tabs[1]) and C.TabActive or C.TabBar
+end

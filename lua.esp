@@ -1,17 +1,16 @@
--- Player Highlights ESP — HydraHub UI + Heartbeat re-apply
-local UILib = loadstring(game:HttpGet('https://raw.githubusercontent.com/StepBroFurious/Script/main/HydraHubUi.lua'))()
+-- Player Highlights ESP — Bracket-V2 UI + Heartbeat re-apply
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/WetCheezit/Bracket-V2/main/src.lua"))()
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
 
 -- ============================================================
--- BUILD UI
+-- UI
 -- ============================================================
-local Window = UILib.new("Player Highlights", LocalPlayer.UserId, LocalPlayer.Name)
-local Category1 = Window:Category("ESP", "http://www.roblox.com/asset/?id=8395621517")
-local SubButton1 = Category1:Button("Highlights", "http://www.roblox.com/asset/?id=8395747586")
-local Section1 = SubButton1:Section("Player ESP", "Left")
+local Window = Library:CreateWindow("Player Highlights")
+local Tab = Window:CreateTab("ESP")
+local Group = Tab:CreateGroupbox("Highlights", "Left")
 
 -- ============================================================
 -- ESP STATE
@@ -55,7 +54,7 @@ local function ClearAll()
     ActiveHighlights = {}
 end
 
--- Re-apply loop — survives game-side highlight deletion and respawns
+-- Re-apply loop — survives respawns and game-side deletion
 RunService.Heartbeat:Connect(function()
     if not espEnabled then return end
     for _, player in ipairs(Players:GetPlayers()) do
@@ -71,11 +70,7 @@ Players.PlayerRemoving:Connect(RemoveHighlight)
 -- UI CONTROLS
 -- ============================================================
 
-Section1:Toggle({
-    Title = "Enable Player Highlights (ESP)",
-    Description = "Outlines every other player",
-    Default = false
-}, function(state)
+Group:CreateToggle("Enable Player Highlights (ESP)", function(state)
     espEnabled = state
     if state then
         for _, player in ipairs(Players:GetPlayers()) do
@@ -88,13 +83,7 @@ Section1:Toggle({
     end
 end)
 
-Section1:Slider({
-    Title = "Fill Transparency",
-    Description = "0 = solid, 1 = invisible fill (outline only)",
-    Default = 40,
-    Min = 0,
-    Max = 100
-}, function(value)
+Group:CreateSlider("Fill Transparency", 0, 100, 40, function(value)
     fillTransparency = value / 100
     for _, hl in pairs(ActiveHighlights) do
         if hl and hl.Parent then
@@ -103,12 +92,8 @@ Section1:Slider({
     end
 end)
 
-Section1:ColorPicker({
-    Title = "Fill Color",
-    Description = "Color inside the highlight",
-    Default = Color3.fromRGB(255, 0, 0)
-}, function(value)
-    fillColor = value
+Group:CreateColorPicker("Fill Color", Color3.fromRGB(255, 0, 0), function(color)
+    fillColor = color
     for _, hl in pairs(ActiveHighlights) do
         if hl and hl.Parent then
             hl.FillColor = fillColor

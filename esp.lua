@@ -1,8 +1,3 @@
--- ============================================================
--- STEP 1: Replace the line PASTE_HYDRA_LIBRARY_HERE below with the
--- FULL HydraHub source (the one that starts with "local UILibrary = {}").
--- Don't edit it. This script patches it (no `script` object, touch input).
--- ============================================================
 local LIB_SOURCE = [==[
 local UILibrary = {}
 --// Modules

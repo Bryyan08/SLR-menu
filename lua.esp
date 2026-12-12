@@ -1,0 +1,149 @@
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+-- ============================================================
+-- CUSTOM UI
+-- ============================================================
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "ESP_Control"
+gui.ResetOnSpawn = false
+gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 260, 0, 140)
+frame.Position = UDim2.new(0, 20, 0, 20)
+frame.BackgroundColor3 = Color3.fromRGB(28, 28, 33)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.Parent = gui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 36)
+title.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+title.BorderSizePixel = 0
+title.Text = "  Player Highlights"
+title.TextColor3 = Color3.fromRGB(240, 240, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 14
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = frame
+Instance.new("UICorner", title).CornerRadius = UDim.new(0, 10)
+
+local close = Instance.new("TextButton")
+close.Size = UDim2.new(0, 24, 0, 24)
+close.Position = UDim2.new(1, -30, 0, 6)
+close.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
+close.Text = "X"
+close.TextColor3 = Color3.fromRGB(255, 255, 255)
+close.Font = Enum.Font.GothamBold
+close.TextSize = 12
+close.Parent = title
+Instance.new("UICorner", close).CornerRadius = UDim.new(0, 6)
+close.MouseButton1Click:Connect(function() gui:Destroy() end)
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(1, -20, 0, 44)
+toggleBtn.Position = UDim2.new(0, 10, 0, 56)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+toggleBtn.Text = "Enable ESP"
+toggleBtn.TextColor3 = Color3.fromRGB(220, 220, 230)
+toggleBtn.Font = Enum.Font.Gotham
+toggleBtn.TextSize = 14
+toggleBtn.Parent = frame
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 6)
+
+-- ============================================================
+-- ESP LOGIC
+-- ============================================================
+
+local ActiveHighlights = {}
+local espEnabled = false
+
+local function CreateHighlight(player)
+    if player == LocalPlayer then return end
+    local character = player.Character
+    if not character then return end
+    if ActiveHighlights[player] and ActiveHighlights[player].Parent then return end
+
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "ESP_" .. player.Name
+    highlight.FillColor = Color3.fromRGB(255, 0, 0)
+    highlight.FillTransparency = 0.5
+    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    highlight.OutlineTransparency = 0
+    highlight.Adornee = character
+    highlight.Parent = character
+
+    ActiveHighlights[player] = highlight
+end
+
+local function RemoveHighlight(player)
+    if ActiveHighlights[player] then
+        ActiveHighlights[player]:Destroy()
+        ActiveHighlights[player] = nil
+    end
+end
+
+local function ClearAllHighlights()
+    for _, hl in pairs(ActiveHighlights) do
+        if hl then hl:Destroy() end
+    end
+    ActiveHighlights = {}
+end
+
+toggleBtn.MouseButton1Click:Connect(function()
+    espEnabled = not espEnabled
+    toggleBtn.Text = espEnabled and "Disable ESP" or "Enable ESP"
+    toggleBtn.BackgroundColor3 = espEnabled
+        and Color3.fromRGB(0, 140, 80)
+        or  Color3.fromRGB(50, 50, 60)
+
+    if espEnabled then
+        for _, player in ipairs(Players:GetPlayers()) do
+            CreateHighlight(player)
+        end
+    else
+        ClearAllHighlights()
+    end
+end)
+
+-- ============================================================
+-- EVENT CONNECTIONS
+-- ============================================================
+
+Players.PlayerAdded:Connect(function(newPlayer)
+    newPlayer.CharacterAdded:Connect(function()
+        task.wait(1)
+        if espEnabled then CreateHighlight(newPlayer) end
+    end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    RemoveHighlight(player)
+end)
+
+local function OnCharacterAdded(player)
+    if player == LocalPlayer then return end
+    RemoveHighlight(player)
+    if espEnabled then
+        task.wait(1)
+        CreateHighlight(player)
+    end
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+    if player ~= LocalPlayer then
+        player.CharacterAdded:Connect(function()
+            OnCharacterAdded(player)
+        end)
+    end
+end
+
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function()
+        OnCharacterAdded(player)
+    end)
+end)

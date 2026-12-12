@@ -5527,8 +5527,17 @@ end
 return UILibrary
 ]==]
 
+local StarterGui = game:GetService("StarterGui")
+local function notify(msg)
+    print("[xan] " .. tostring(msg))
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {Title = "xan", Text = tostring(msg):sub(1, 180), Duration = 8})
+    end)
+end
+notify("script started")
+
 if LIB_SOURCE:find("PASTE_HYDRA_LIBRARY_HERE", 1, true) then
-    warn("[xan] You haven't pasted the HydraHub library into LIB_SOURCE yet.")
+    notify("library not pasted")
     return
 end
 
@@ -5536,7 +5545,16 @@ end
 LIB_SOURCE = LIB_SOURCE:gsub("%f[%w_]script%f[^%w_]", "LIBSCRIPT")
 LIB_SOURCE = "local LIBSCRIPT = Instance.new('Folder')\n" .. LIB_SOURCE
 
--- Touch support: treat Touch like MouseButton1 everywhere the library checks clicks/drags
+-- Show the window in PlayerGui instead of CoreGui (CoreGui can be invisible on mobile)
+local OLD_PARENT = 'RunService:IsStudio() == false and game:GetService("CoreGui") or LocalPlayer:WaitForChild("PlayerGui")'
+local s, e = LIB_SOURCE:find(OLD_PARENT, 1, true)
+if s then
+    LIB_SOURCE = LIB_SOURCE:sub(1, s - 1) .. 'LocalPlayer:WaitForChild("PlayerGui")' .. LIB_SOURCE:sub(e + 1)
+else
+    notify("could not patch GUI parent")
+end
+
+-- Touch support
 LIB_SOURCE = LIB_SOURCE:gsub("([%w_]+)%.UserInputType == Enum%.UserInputType%.MouseButton1", function(v)
     return "(" .. v .. ".UserInputType == Enum.UserInputType.MouseButton1 or " .. v .. ".UserInputType == Enum.UserInputType.Touch)"
 end)
@@ -5545,10 +5563,10 @@ LIB_SOURCE = LIB_SOURCE:gsub("([%w_]+)%.UserInputType ~= Enum%.UserInputType%.Mo
 end)
 
 local fn, cerr = loadstring(LIB_SOURCE)
-if not fn then warn("[xan] Library did not compile:", cerr) return end
+if not fn then notify("Library compile error: " .. tostring(cerr)) return end
 local okLib, UILib = pcall(fn)
-if not okLib or not UILib then warn("[xan] Library did not return a UI table:", UILib) return end
-print("[xan] Library loaded")
+if not okLib or not UILib then notify("Library load error: " .. tostring(UILib)) return end
+notify("library loaded")
 
 -- ===== SERVICES =====
 local Players = game:GetService("Players")

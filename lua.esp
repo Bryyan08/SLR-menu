@@ -1,79 +1,40 @@
+-- Player Highlights ESP — HydraHub UI + Heartbeat re-apply
+local UILib = loadstring(game:HttpGet('https://raw.githubusercontent.com/StepBroFurious/Script/main/HydraHubUi.lua'))()
+
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
 
 -- ============================================================
--- CUSTOM UI
+-- BUILD UI
 -- ============================================================
-
-local gui = Instance.new("ScreenGui")
-gui.Name = "ESP_Control"
-gui.ResetOnSpawn = false
-gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-
-local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 260, 0, 140)
-frame.Position = UDim2.new(0, 20, 0, 20)
-frame.BackgroundColor3 = Color3.fromRGB(28, 28, 33)
-frame.BorderSizePixel = 0
-frame.Active = true
-frame.Draggable = true
-frame.Parent = gui
-Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
-
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, 0, 0, 36)
-title.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
-title.BorderSizePixel = 0
-title.Text = "  Player Highlights"
-title.TextColor3 = Color3.fromRGB(240, 240, 255)
-title.Font = Enum.Font.GothamBold
-title.TextSize = 14
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = frame
-Instance.new("UICorner", title).CornerRadius = UDim.new(0, 10)
-
-local close = Instance.new("TextButton")
-close.Size = UDim2.new(0, 24, 0, 24)
-close.Position = UDim2.new(1, -30, 0, 6)
-close.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
-close.Text = "X"
-close.TextColor3 = Color3.fromRGB(255, 255, 255)
-close.Font = Enum.Font.GothamBold
-close.TextSize = 12
-close.Parent = title
-Instance.new("UICorner", close).CornerRadius = UDim.new(0, 6)
-close.MouseButton1Click:Connect(function() gui:Destroy() end)
-
-local toggleBtn = Instance.new("TextButton")
-toggleBtn.Size = UDim2.new(1, -20, 0, 44)
-toggleBtn.Position = UDim2.new(0, 10, 0, 56)
-toggleBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
-toggleBtn.Text = "Enable ESP"
-toggleBtn.TextColor3 = Color3.fromRGB(220, 220, 230)
-toggleBtn.Font = Enum.Font.Gotham
-toggleBtn.TextSize = 14
-toggleBtn.Parent = frame
-Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 6)
+local Window = UILib.new("Player Highlights", LocalPlayer.UserId, LocalPlayer.Name)
+local Category1 = Window:Category("ESP", "http://www.roblox.com/asset/?id=8395621517")
+local SubButton1 = Category1:Button("Highlights", "http://www.roblox.com/asset/?id=8395747586")
+local Section1 = SubButton1:Section("Player ESP", "Left")
 
 -- ============================================================
--- ESP LOGIC
+-- ESP STATE
 -- ============================================================
-
 local ActiveHighlights = {}
 local espEnabled = false
+local fillColor = Color3.fromRGB(255, 0, 0)
+local fillTransparency = 0.4
 
 local function CreateHighlight(player)
     if player == LocalPlayer then return end
-    local character = player.Character
-    if not character then return end
     if ActiveHighlights[player] and ActiveHighlights[player].Parent then return end
+
+    local character = player.Character
+    if not character or not character.Parent then return end
 
     local highlight = Instance.new("Highlight")
     highlight.Name = "ESP_" .. player.Name
-    highlight.FillColor = Color3.fromRGB(255, 0, 0)
-    highlight.FillTransparency = 0.5
+    highlight.FillColor = fillColor
+    highlight.FillTransparency = fillTransparency
     highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
     highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
     highlight.Adornee = character
     highlight.Parent = character
 
@@ -87,63 +48,70 @@ local function RemoveHighlight(player)
     end
 end
 
-local function ClearAllHighlights()
+local function ClearAll()
     for _, hl in pairs(ActiveHighlights) do
         if hl then hl:Destroy() end
     end
     ActiveHighlights = {}
 end
 
-toggleBtn.MouseButton1Click:Connect(function()
-    espEnabled = not espEnabled
-    toggleBtn.Text = espEnabled and "Disable ESP" or "Enable ESP"
-    toggleBtn.BackgroundColor3 = espEnabled
-        and Color3.fromRGB(0, 140, 80)
-        or  Color3.fromRGB(50, 50, 60)
-
-    if espEnabled then
-        for _, player in ipairs(Players:GetPlayers()) do
+-- Re-apply loop — survives game-side highlight deletion and respawns
+RunService.Heartbeat:Connect(function()
+    if not espEnabled then return end
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
             CreateHighlight(player)
         end
+    end
+end)
+
+Players.PlayerRemoving:Connect(RemoveHighlight)
+
+-- ============================================================
+-- UI CONTROLS
+-- ============================================================
+
+Section1:Toggle({
+    Title = "Enable Player Highlights (ESP)",
+    Description = "Outlines every other player",
+    Default = false
+}, function(state)
+    espEnabled = state
+    if state then
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then
+                CreateHighlight(player)
+            end
+        end
     else
-        ClearAllHighlights()
+        ClearAll()
     end
 end)
 
--- ============================================================
--- EVENT CONNECTIONS
--- ============================================================
-
-Players.PlayerAdded:Connect(function(newPlayer)
-    newPlayer.CharacterAdded:Connect(function()
-        task.wait(1)
-        if espEnabled then CreateHighlight(newPlayer) end
-    end)
+Section1:Slider({
+    Title = "Fill Transparency",
+    Description = "0 = solid, 1 = invisible fill (outline only)",
+    Default = 40,
+    Min = 0,
+    Max = 100
+}, function(value)
+    fillTransparency = value / 100
+    for _, hl in pairs(ActiveHighlights) do
+        if hl and hl.Parent then
+            hl.FillTransparency = fillTransparency
+        end
+    end
 end)
 
-Players.PlayerRemoving:Connect(function(player)
-    RemoveHighlight(player)
-end)
-
-local function OnCharacterAdded(player)
-    if player == LocalPlayer then return end
-    RemoveHighlight(player)
-    if espEnabled then
-        task.wait(1)
-        CreateHighlight(player)
+Section1:ColorPicker({
+    Title = "Fill Color",
+    Description = "Color inside the highlight",
+    Default = Color3.fromRGB(255, 0, 0)
+}, function(value)
+    fillColor = value
+    for _, hl in pairs(ActiveHighlights) do
+        if hl and hl.Parent then
+            hl.FillColor = fillColor
+        end
     end
-end
-
-for _, player in ipairs(Players:GetPlayers()) do
-    if player ~= LocalPlayer then
-        player.CharacterAdded:Connect(function()
-            OnCharacterAdded(player)
-        end)
-    end
-end
-
-Players.PlayerAdded:Connect(function(player)
-    player.CharacterAdded:Connect(function()
-        OnCharacterAdded(player)
-    end)
 end)

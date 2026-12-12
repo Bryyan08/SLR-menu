@@ -137,11 +137,6 @@ local okMenu, menuErr = pcall(function()
     })
 
     -- Silent Aim
-  -- ===== SILENT AIM (fixed) =====
-if hookmetamethod and getnamecallmethod and newcclosure then
-
-    -- Cache the target once per frame. Previously this ran on every Raycast,
-    -- which caused frame drops (camera stutter) and likely tripped timing AC.
     local silentTarget = nil
     RunService.RenderStepped:Connect(function()
         if settings.silent.enabled then

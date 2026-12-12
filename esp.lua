@@ -5700,7 +5700,7 @@ Colors:Slider({Title = "Fill Transparency", Description = "", Default = 60, Min 
     function(v) settings.esp.fillTransparency = num(v, 60) / 100 end)
 
 end)
-if not okMenu then warn('[xan] Menu error:', menuErr) else print('[xan] Menu built') end
+if not okMenu then notify("Menu error: " .. tostring(menuErr)) else notify("menu built") end
 
 local okFeat, featErr = pcall(function()
 -- ===== HELPERS =====
@@ -5887,4 +5887,4 @@ Players.PlayerRemoving:Connect(removeESP)
 
 
 end)
-if not okFeat then warn('[xan] Feature error:', featErr) end
+if not okFeat then notify("Feature error: " .. tostring(featErr)) end

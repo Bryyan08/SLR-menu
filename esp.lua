@@ -1,5 +1,3 @@
--- xan | SLR Menu (polished + silent-aim fix + expanded visuals)
-
 local StarterGui        = game:GetService("StarterGui")
 local Players           = game:GetService("Players")
 local RunService        = game:GetService("RunService")
